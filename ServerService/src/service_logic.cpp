@@ -47,7 +47,7 @@ namespace ServiceLogic
 		outClientHashes.encryptedRequestIdentificationTags.resetMap(outClientHashes.encryptedRequestClientHashes, currentTagPeriod);
 	}
 
-	static void updateClientHashesForNsd(ServerConfigStorage& configStorage, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t numClientsAdded, std::vector<size_t>& clientsToRemove)
+	static void updateClientHashesForNsd(ServerConfigStorage& configStorage, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t& numClientsAdded, std::vector<size_t>& clientsToRemove)
 	{
 		configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, clientHashes, clientIndices, numClientsAdded, clientsToRemove);
 	}
