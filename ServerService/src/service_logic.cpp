@@ -20,59 +20,14 @@
 #include "common_shared/nsd/nsd_utils.h"
 
 #include "server_shared/encrypted_request_function.h"
+#include "server_shared/encrypted_request_identification_tags.h"
+#include "server_shared/nsd_client_hashes.h"
 #include "server_shared/server_storage.h"
 #include "server_shared/tcp_server.h"
 
 namespace ServiceLogic
 {
 	constexpr const size_t IdentificationTagsWindowPerDay = 256;
-
-	struct EncryptedRequestIdentificationData
-	{
-		uint32_t currentTagPeriod{};
-		std::vector<Cryptography::HashResult> encryptedRequestClientHashes;
-		std::vector<uint32_t> encryptedRequestClientIndices;
-		std::vector<size_t> clientsToRemove;
-		Cryptography::IdentificationTagMap encryptedRequestIdentificationTags{ IdentificationTagsWindowPerDay };
-		std::mutex encryptedRequestIdentificationTagsMutex;
-	};
-
-	static void populateClientHashes(ServerConfigStorage& configStorage, EncryptedRequestIdentificationData& outClientHashes)
-	{
-		std::vector<size_t> indicesToRemove;
-		size_t numAdded;
-		configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::EncryptedRequest, outClientHashes.encryptedRequestClientHashes, outClientHashes.encryptedRequestClientIndices, numAdded, indicesToRemove);
-
-		uint32_t currentTagPeriod = Cryptography::IdentificationTagsUtils::getCurrentDayIndex();
-		outClientHashes.encryptedRequestIdentificationTags.resetMap(outClientHashes.encryptedRequestClientHashes, currentTagPeriod);
-	}
-
-	static void updateClientHashesForNsd(ServerConfigStorage& configStorage, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t& numClientsAdded, std::vector<size_t>& clientsToRemove)
-	{
-		configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, clientHashes, clientIndices, numClientsAdded, clientsToRemove);
-	}
-
-	static void updateClientAndPeriodData(ServerConfigStorage& configStorage, EncryptedRequestIdentificationData& inOutClientHashes) noexcept
-	{
-		// we never move back in time, if the clocks drift back we keep the last used period
-		// periods are also measured in days or at least hours, so 32bit overflow is not
-		// something we should be concerned about
-		const uint32_t lastPeriodIndex = inOutClientHashes.currentTagPeriod;
-		const uint32_t currentPeriodIndex = std::max(static_cast<uint32_t>(Cryptography::IdentificationTagsUtils::getCurrentDayIndex()), lastPeriodIndex);
-
-		size_t numAddedClients = 0;
-		configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::EncryptedRequest, inOutClientHashes.encryptedRequestClientHashes, inOutClientHashes.encryptedRequestClientIndices, numAddedClients, inOutClientHashes.clientsToRemove);
-
-		std::scoped_lock l(inOutClientHashes.encryptedRequestIdentificationTagsMutex);
-		Cryptography::IdentificationTagsUtils::processClientModificationRequests(inOutClientHashes.encryptedRequestClientHashes, inOutClientHashes.encryptedRequestIdentificationTags, lastPeriodIndex, currentPeriodIndex, numAddedClients, inOutClientHashes.clientsToRemove);
-
-		if (currentPeriodIndex > lastPeriodIndex)
-		{
-			Cryptography::IdentificationTagsUtils::applyPendingRemovals(inOutClientHashes.encryptedRequestClientHashes, inOutClientHashes.encryptedRequestClientIndices, inOutClientHashes.encryptedRequestIdentificationTags, std::move(inOutClientHashes.clientsToRemove));
-			inOutClientHashes.encryptedRequestIdentificationTags.updateTagMap(inOutClientHashes.encryptedRequestClientHashes, lastPeriodIndex, currentPeriodIndex);
-			inOutClientHashes.currentTagPeriod = currentPeriodIndex;
-		}
-	}
 
 	void startService(const AppArguments& arguments)
 	{
@@ -119,17 +74,17 @@ namespace ServiceLogic
 		std::promise<uint16_t> portPromise{};
 		std::future<uint16_t> portFuture = portPromise.get_future();
 
-		EncryptedRequestIdentificationData approvedClientHashes;
-		populateClientHashes(*configStorage, approvedClientHashes);
-		auto onClientConnectedFn = [&configStorage, &approvedClientHashes] {
-			updateClientAndPeriodData(*configStorage, approvedClientHashes);
+		ServerShared::EncryptedRequestIdentificationTags approvedClientHashes(*configStorage, IdentificationTagsWindowPerDay);
+		approvedClientHashes.resetFromStorage();
+		auto onClientConnectedFn = [&approvedClientHashes] {
+			approvedClientHashes.update();
 		};
 
 		const std::filesystem::path targetDir = arguments.targetDir.empty() ? "./server_target_directory" : arguments.targetDir;
 		std::filesystem::create_directories(targetDir);
 
 		const auto processClientFn = [&targetDir, &configStorage, &approvedClientHashes](Network::RawSocket socket) {
-			TcpServer::Encrypted::handleClient(socket, targetDir, *configStorage, approvedClientHashes.encryptedRequestIdentificationTags, approvedClientHashes.encryptedRequestIdentificationTagsMutex);
+			TcpServer::Encrypted::handleClient(socket, targetDir, *configStorage, approvedClientHashes.tagMap(), approvedClientHashes.tagMapMutex());
 		};
 
 		constexpr Network::AddressType serverAddressType = Network::AddressType::IpV4;
@@ -162,9 +117,7 @@ namespace ServiceLogic
 
 		const uint16_t serverPort = portFuture.get();
 
-		const auto updateClientHashesForNsdFn = [&configStorage](std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
-			updateClientHashesForNsd(*configStorage, clientHashes, clientIndices, outNumClientsAdded, clientsToRemove);
-		};
+		const auto updateClientHashesForNsdFn = ServerShared::makeNsdClientHashesUpdater(*configStorage);
 
 		const auto onNsdTagConsumedFn = [&configStorage](const Cryptography::IdentificationTagMap::TagPayload& tagMap) {
 			configStorage->consumeIdentificationKeyIndexesInPeriod(tagMap.clientIndex, ServerConfigStorage::IdentificationTagType::Nsd, tagMap.periodIndex, tagMap.keyIndexInPeriod);
