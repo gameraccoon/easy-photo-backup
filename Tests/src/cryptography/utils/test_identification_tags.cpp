@@ -18,7 +18,7 @@ TEST(IdentificationTags, EmptyTagMap_Populate_ContainsTagsForThreePeriods)
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 100);
+	tagMap.updateTagMap(clients, 0, 100);
 
 	int count = 0;
 	tagMap.forEachPayload([&count](auto /*tag*/) {
@@ -35,7 +35,7 @@ TEST(IdentificationTags, PopulatedTagMap_ConsumeTags_AllTagsFound)
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 120);
+	tagMap.updateTagMap(clients, 0, 120);
 
 	for (uint32_t periodIndex = 119; periodIndex <= 121; ++periodIndex)
 	{
@@ -58,7 +58,7 @@ TEST(IdentificationTags, PopulatedTagMap_ConsumeTagsTwice_OnlyFirstConsumed)
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 140);
+	tagMap.updateTagMap(clients, 0, 140);
 
 	EXPECT_TRUE(tagMap.consumeTag(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, 140, 3)).has_value());
 	EXPECT_FALSE(tagMap.consumeTag(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, 140, 3)).has_value());
@@ -76,7 +76,7 @@ TEST(IdentificationTags, PopulatedTagMap_ConsumeFromBeyondPopulatedPeriods_NotFo
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 160);
+	tagMap.updateTagMap(clients, 0, 160);
 
 	EXPECT_FALSE(tagMap.consumeTag(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, 120, 10)).has_value());
 	EXPECT_FALSE(tagMap.consumeTag(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, 158, 0)).has_value());
@@ -93,7 +93,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodForwardByOneAndConsumeAll_Onl
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 180);
+	tagMap.updateTagMap(clients, 0, 180);
 
 	tagMap.updateTagMap(clients, 180, 181);
 
@@ -123,7 +123,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodForwardByTwoAndConsumeAll_Onl
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 200);
+	tagMap.updateTagMap(clients, 0, 200);
 
 	tagMap.updateTagMap(clients, 200, 202);
 
@@ -156,7 +156,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodForwardByThreeAndConsumeAll_O
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 220);
+	tagMap.updateTagMap(clients, 0, 220);
 
 	tagMap.updateTagMap(clients, 220, 223);
 
@@ -189,7 +189,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodForwardByTenAndConsumeAll_Onl
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 240);
+	tagMap.updateTagMap(clients, 0, 240);
 
 	tagMap.updateTagMap(clients, 240, 250);
 
@@ -222,7 +222,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodBackwardByOneAndConsumeAll_Pe
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 260);
+	tagMap.updateTagMap(clients, 0, 260);
 
 	tagMap.updateTagMap(clients, 260, 259);
 
@@ -252,7 +252,7 @@ TEST(IdentificationTags, PopulatedTagMap_MovePeriodBackwardByTwoAndConsumeAll_Pe
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 280);
+	tagMap.updateTagMap(clients, 0, 280);
 
 	tagMap.updateTagMap(clients, 280, 278);
 
@@ -285,9 +285,9 @@ TEST(IdentificationTags, PopulatedTagMap_ResetPeriodBackwardByThreeAndConsumeAll
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
-	tagMap.resetMap(clients, 300);
+	tagMap.updateTagMap(clients, 0, 300);
 
-	tagMap.resetMap(clients, 297);
+	tagMap.updateTagMap(clients, 0, 297);
 
 	for (uint32_t indexInPeriod = 0; indexInPeriod < PeriodSize; ++indexInPeriod)
 	{
@@ -319,7 +319,7 @@ TEST(IdentificationTags, PartiallyConsumedPopulatedTagMap_MovePeriodForwardByOne
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	clients.push_back(clientHash.clone());
 	std::array<size_t, 3> consumedInPeriod = { 8, 11, 3 };
-	tagMap.resetMap(clients, 320);
+	tagMap.updateTagMap(clients, 0, 320);
 
 	for (size_t i = 0; i < 3; ++i)
 	{
@@ -365,7 +365,7 @@ TEST(IdentificationTags, TagMapPopulatedForTwoClients_ConsumeTags_TagsReturnCorr
 	Cryptography::HashResult clientHash2;
 	fillWithTestRandomBytes(clientHash2, getSessionRandomSeed() + 1);
 	clients.push_back(clientHash2.clone());
-	tagMap.resetMap(clients, 340);
+	tagMap.updateTagMap(clients, 0, 340);
 
 	for (uint32_t periodIndex = 339; periodIndex <= 341; ++periodIndex)
 	{
@@ -397,7 +397,7 @@ TEST(IdentificationTags, TagMapPopulatedForTwoClients_MoveForwardByOneAndConsume
 	Cryptography::HashResult clientHash2;
 	fillWithTestRandomBytes(clientHash2, getSessionRandomSeed() + 1);
 	clients.push_back(clientHash2.clone());
-	tagMap.resetMap(clients, 360);
+	tagMap.updateTagMap(clients, 0, 360);
 
 	tagMap.updateTagMap(clients, 360, 361);
 
@@ -438,12 +438,13 @@ TEST(IdentificationTags, TagMapPopulatedForOneClients_AddOneClientTagsAndConsume
 	Cryptography::HashResult clientHash1;
 	fillWithTestRandomBytes(clientHash1, getSessionRandomSeed());
 	clients.push_back(clientHash1.clone());
-	tagMap.resetMap(clients, 380);
+	tagMap.updateTagMap(clients, 0, 380);
 
 	Cryptography::HashResult clientHash2;
 	fillWithTestRandomBytes(clientHash2, getSessionRandomSeed() + 1);
 	clients.push_back(clientHash2.clone());
-	tagMap.appendOneClientTagsForPeriods(clientHash2, 1, 379, 381);
+	const std::array<uint32_t, 3> noConsumedTagIndexes = { 0, 0, 0 };
+	tagMap.appendOneClientTagsForPeriods(clientHash2, 1, 379, 381, noConsumedTagIndexes);
 
 	for (uint32_t periodIndex = 379; periodIndex <= 381; ++periodIndex)
 	{
@@ -464,6 +465,76 @@ TEST(IdentificationTags, TagMapPopulatedForOneClients_AddOneClientTagsAndConsume
 	}
 }
 
+TEST(IdentificationTags, AppendOneClientTags_WithConsumedIndexes_OnlyUnconsumedTagsExist)
+{
+	constexpr size_t PeriodSize = 16;
+	constexpr uint32_t FirstPeriod = 500;
+	Cryptography::IdentificationTagMap tagMap{ PeriodSize };
+	Cryptography::HashResult clientHash;
+	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+
+	// values are "first unconsumed index" for periods first, first + 1 and first + 2 respectively
+	const std::array<uint32_t, 3> firstUnconsumedIndexes = { 3, 8, 15 };
+	tagMap.appendOneClientTagsForPeriods(clientHash, 0, FirstPeriod, FirstPeriod + 2, firstUnconsumedIndexes);
+
+	for (uint32_t periodOffset = 0; periodOffset < firstUnconsumedIndexes.size(); ++periodOffset)
+	{
+		const uint32_t periodIndex = FirstPeriod + periodOffset;
+		const uint32_t firstUnconsumedIndex = firstUnconsumedIndexes[periodOffset];
+		for (uint32_t indexInPeriod = 0; indexInPeriod < PeriodSize; ++indexInPeriod)
+		{
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, periodIndex, indexInPeriod)
+			);
+
+			EXPECT_EQ(indexInPeriod >= firstUnconsumedIndex, payload.has_value()) << "period " << periodIndex << ", index " << indexInPeriod;
+			if (payload.has_value())
+			{
+				EXPECT_EQ(payload->clientIndex, 0u);
+				EXPECT_EQ(payload->periodIndex, periodIndex);
+				EXPECT_EQ(payload->keyIndexInPeriod, indexInPeriod);
+			}
+		}
+	}
+}
+
+TEST(IdentificationTags, ProcessClientModificationRequests_NewClientAddedDuringPeriodAdvance_PopulatesTagsForAllPeriods)
+{
+	constexpr size_t PeriodSize = 16;
+	constexpr int32_t LastPeriod = 500;
+	Cryptography::IdentificationTagMap tagMap{ PeriodSize };
+
+	std::vector<Cryptography::HashResult> clients;
+	Cryptography::HashResult existingClientHash;
+	fillWithTestRandomBytes(existingClientHash, getSessionRandomSeed());
+	clients.push_back(existingClientHash.clone());
+	tagMap.updateTagMap(clients, 0, LastPeriod);
+
+	Cryptography::HashResult newClientHash;
+	fillWithTestRandomBytes(newClientHash, getSessionRandomSeed() + 1);
+	clients.push_back(newClientHash.clone());
+
+	// new client is added at the same moment when the period moves forward by one
+	const int32_t currentPeriod = LastPeriod + 1;
+	Cryptography::IdentificationTagsUtils::processClientModificationRequests(clients, tagMap, LastPeriod, currentPeriod, 1, {});
+	tagMap.updateTagMap(clients, LastPeriod, currentPeriod);
+
+	for (int32_t periodIndex = LastPeriod; periodIndex <= currentPeriod + 1; ++periodIndex)
+	{
+		for (uint32_t indexInPeriod = 0; indexInPeriod < PeriodSize; ++indexInPeriod)
+		{
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(newClientHash, static_cast<uint32_t>(periodIndex), indexInPeriod)
+			);
+
+			ASSERT_TRUE(payload.has_value()) << "period " << periodIndex << ", index " << indexInPeriod;
+			EXPECT_EQ(payload->clientIndex, 1u);
+			EXPECT_EQ(payload->periodIndex, static_cast<uint32_t>(periodIndex));
+			EXPECT_EQ(payload->keyIndexInPeriod, indexInPeriod);
+		}
+	}
+}
+
 TEST(IdentificationTags, TagMapPopulatedForTwoClients_RemoveOneClientTagsAndConsumeTags_OnlyTagsFromRemainingClientExist)
 {
 	constexpr size_t PeriodSize = 16;
@@ -475,7 +546,7 @@ TEST(IdentificationTags, TagMapPopulatedForTwoClients_RemoveOneClientTagsAndCons
 	Cryptography::HashResult clientHash2;
 	fillWithTestRandomBytes(clientHash2, getSessionRandomSeed() + 1);
 	clients.push_back(clientHash2.clone());
-	tagMap.resetMap(clients, 400);
+	tagMap.updateTagMap(clients, 0, 400);
 
 	tagMap.removeClientTags(0);
 

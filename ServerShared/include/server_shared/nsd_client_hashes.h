@@ -9,5 +9,6 @@ class ServerConfigStorage;
 
 namespace ServerShared
 {
+	[[nodiscard]] HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage);
 	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage);
 } // namespace ServerShared

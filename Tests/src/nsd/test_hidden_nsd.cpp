@@ -35,21 +35,21 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
 	constexpr uint16_t nsdPort = 1234;
 
-	auto updateClientHashesFn = [&clientHash](std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t& outNumAddedClients, std::vector<size_t>& /*inOutClientsToRemove*/) {
-		if (clientHashes.empty())
-		{
-			outNumAddedClients = 1;
-			clientHashes.push_back(clientHash.clone());
-			clientIndices.push_back(0);
-		}
+	auto initHashesAndTagsFn = [&clientHash](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(clientHash.clone());
+		clientIndices.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+
+	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
 	};
 
 	std::atomic<int> numTagsConsumed = 0;
-	const auto onNsdTagConsumedFn = [&numTagsConsumed](const Cryptography::IdentificationTagMap::TagPayload& /*tagMap*/) {
+	const auto onNsdTagConsumedFn = [&numTagsConsumed](const Cryptography::IdentificationTagMap::TagPayload& /*tagPayload*/) {
 		numTagsConsumed.fetch_add(1, std::memory_order::relaxed);
 	};
 
-	auto serverThread = std::thread([serverSocket, &updateClientHashesFn, &onNsdTagConsumedFn] {
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateClientHashesFn, &onNsdTagConsumedFn] {
 		constexpr std::string_view payload = "test data";
 		constexpr const char* networkInterface = "0.0.0.0";
 		constexpr uint16_t advertizedPort = 3456;
@@ -60,6 +60,7 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 			nsdPort,
 			advertizedPort,
 			std::as_bytes(std::span(payload)),
+			initHashesAndTagsFn,
 			updateClientHashesFn,
 			onNsdTagConsumedFn
 		);
@@ -111,17 +112,14 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 	const int32_t keyRotationPeriod = getRandom<int32_t>(getSessionRandomSeed());
 	mocks.setCurrentKeyRotationPeriod(keyRotationPeriod);
 
-	auto updateClientHashesFn = [&clientHash, &timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove) {
-		if (!timeToRemove.load(std::memory_order::relaxed))
-		{
-			if (clientHashes.empty())
-			{
-				outNumAddedClients = 1;
-				clientHashes.push_back(clientHash.clone());
-				clientIndices.push_back(0);
-			}
-		}
-		else
+	auto initHashesAndTagsFn = [&clientHash](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+		clientHashes.push_back(clientHash.clone());
+		clientIndices.push_back(0);
+		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
+	};
+
+	auto updateClientHashesFn = [&timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& /*clientIndices*/, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove) {
+		if (timeToRemove.load(std::memory_order::relaxed))
 		{
 			outNumAddedClients = 0;
 			if (!clientHashes.empty())
@@ -139,7 +137,7 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 		numTagsConsumed.fetch_add(1, std::memory_order::relaxed);
 	};
 
-	auto serverThread = std::thread([serverSocket, &updateClientHashesFn, &onNsdTagConsumedFn] {
+	auto serverThread = std::thread([serverSocket, &initHashesAndTagsFn, &updateClientHashesFn, &onNsdTagConsumedFn] {
 		constexpr std::string_view payload = "test data";
 		constexpr const char* networkInterface = "0.0.0.0";
 		constexpr uint16_t advertizedPort = 3456;
@@ -150,6 +148,7 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 			nsdPort,
 			advertizedPort,
 			std::as_bytes(std::span(payload)),
+			initHashesAndTagsFn,
 			updateClientHashesFn,
 			onNsdTagConsumedFn
 		);

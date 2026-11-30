@@ -1,11 +1,13 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
+#include <array>
 #include <filesystem>
 
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/utils/identification_tags.h"
 #include "common_shared/cryptography/utils/random.h"
 
 #include "server_shared/nsd_client_hashes.h"
@@ -108,4 +110,57 @@ TEST_F(NsdClientHashesTest, Updater_ClientRemoved_ReportsIndexToRemove)
 	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
 	ASSERT_EQ(clientsToRemove.size(), size_t{ 1 });
 	EXPECT_EQ(clientsToRemove[0], size_t{ 0 });
+}
+
+TEST_F(NsdClientHashesTest, Init_ClientWithConsumedTags_SkipsAlreadyConsumedTags)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	constexpr size_t TagsPerPeriod = 16;
+	constexpr int32_t CurrentPeriod = 700;
+
+	ServerConfigStorage::ClientBinding binding = makeBinding();
+	const Cryptography::HashResult nsdHash = binding.nsdIdentificationHash.clone();
+	const std::optional<ServerConfigStorage::ConnectionIdx> clientIdx = storage->addConfirmedClientBinding(std::move(binding));
+	ASSERT_TRUE(clientIdx.has_value());
+
+	// creates the period record that is later updated by consuming tags
+	ASSERT_TRUE(storage->getFirstIdentificationKeyIndexesInPeriods(*clientIdx, ServerConfigStorage::IdentificationTagType::Nsd, CurrentPeriod).has_value());
+	storage->consumeIdentificationKeyIndexesInPeriod(*clientIdx, ServerConfigStorage::IdentificationTagType::Nsd, CurrentPeriod - 1, 2);
+	storage->consumeIdentificationKeyIndexesInPeriod(*clientIdx, ServerConfigStorage::IdentificationTagType::Nsd, CurrentPeriod, 7);
+	storage->consumeIdentificationKeyIndexesInPeriod(*clientIdx, ServerConfigStorage::IdentificationTagType::Nsd, CurrentPeriod + 1, 10);
+
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	Cryptography::IdentificationTagMap tagMap{ TagsPerPeriod };
+	const HiddenNsdServer::InitHashesAndTagsFn initHashesAndTags = ServerShared::makeNsdClientHashesInit(*storage);
+	initHashesAndTags(CurrentPeriod, clientHashes, clientIndices, tagMap);
+
+	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
+	ASSERT_EQ(clientIndices.size(), size_t{ 1 });
+	EXPECT_EQ(clientIndices[0], *clientIdx);
+	EXPECT_EQ(clientHashes[0], nsdHash);
+
+	// values are "first unconsumed index" for the previous, current and next periods respectively
+	const std::array<uint32_t, 3> firstUnconsumedIndexes = { 3, 8, 11 };
+	for (uint32_t periodOffset = 0; periodOffset < firstUnconsumedIndexes.size(); ++periodOffset)
+	{
+		const uint32_t periodIndex = static_cast<uint32_t>(CurrentPeriod - 1) + periodOffset;
+		const uint32_t firstUnconsumedIndex = firstUnconsumedIndexes[periodOffset];
+		for (uint32_t indexInPeriod = 0; indexInPeriod < TagsPerPeriod; ++indexInPeriod)
+		{
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHashes[0], periodIndex, indexInPeriod)
+			);
+
+			EXPECT_EQ(indexInPeriod >= firstUnconsumedIndex, payload.has_value()) << "period " << periodIndex << ", index " << indexInPeriod;
+			if (payload.has_value())
+			{
+				EXPECT_EQ(payload->clientIndex, 0u);
+				EXPECT_EQ(payload->periodIndex, periodIndex);
+				EXPECT_EQ(payload->keyIndexInPeriod, indexInPeriod);
+			}
+		}
+	}
 }

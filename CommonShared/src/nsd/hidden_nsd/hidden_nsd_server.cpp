@@ -120,6 +120,7 @@ namespace HiddenNsdServer
 		const uint16_t port,
 		const uint16_t advertizedPort,
 		std::span<const std::byte> extraData,
+		const InitHashesAndTagsFn& initHashesAndTagsFn,
 		const UpdateHashesFn& updateHashesFn,
 		const OnTagConsumedFn& onTagConsumedFn
 	) noexcept
@@ -149,15 +150,14 @@ namespace HiddenNsdServer
 			return SetupError{ std::format("The actual size of responsePlaintext is {} bytes, expected {} bytes.", responsePlaintext.size(), responsePlaintextSize) };
 		}
 
+		int32_t lastPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
+
 		std::vector<Cryptography::HashResult> clientHashes;
 		std::vector<uint32_t> clientIds;
-		std::vector<size_t> clientsToRemove;
-		size_t initialClientsNum;
-		updateHashesFn(clientHashes, clientIds, initialClientsNum, clientsToRemove);
-
 		TagMap tagMap{ TagsPerPeriod };
-		int32_t lastPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
-		tagMap.updateTagMap(clientHashes, 0, lastPeriodIndex);
+		initHashesAndTagsFn(lastPeriodIndex, clientHashes, clientIds, tagMap);
+		// store these between iterations, and apply at the end of each period
+		std::vector<size_t> clientsToRemove;
 
 		const int expectedPacketSize = 8;
 

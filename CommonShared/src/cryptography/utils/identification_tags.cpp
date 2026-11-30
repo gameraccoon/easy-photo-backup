@@ -22,29 +22,51 @@ namespace Cryptography
 		assertFatalRelease(tagsPerPeriod % IDENTIFICATION_TAGS_PER_HASH == 0, "tagsPerPeriod should be divisible by {}, value is ", IDENTIFICATION_TAGS_PER_HASH, tagsPerPeriod);
 	}
 
-	void IdentificationTagMap::appendOneClientTagsForPeriods(const HashResult& clientHash, const uint32_t clientIdx, const int32_t firstPeriod, const int32_t lastPeriod) noexcept
+	void IdentificationTagMap::appendOneClientTagsForPeriods(const HashResult& clientHash, const uint32_t clientIdx, const int32_t firstPeriod, const int32_t lastPeriod, std::span<const uint32_t> consumedTagIndexesInPeriods) noexcept
 	{
+		if (firstPeriod > lastPeriod)
+		{
+			reportReleaseError("Logical error: Tried to generate identification tags for periods when first period is after the last period");
+			return;
+		}
+
+		if (consumedTagIndexesInPeriods.size() != static_cast<size_t>(lastPeriod + 1 - firstPeriod))
+		{
+			reportReleaseError("Logical error: provided consumed tag indexes length doesn't match the number of periods");
+			return;
+		}
+
 		std::array<std::byte, 8> mixedInData;
 		Cryptography::HashResult tempResult;
 		for (int32_t periodIndexSigned = firstPeriod; periodIndexSigned <= lastPeriod; ++periodIndexSigned)
 		{
+			const size_t periodOffset = static_cast<size_t>(periodIndexSigned - firstPeriod);
+			// tags below this index were already consumed in previous sessions, so they must not be regenerated
+			const uint32_t firstUnconsumedTagIndex = consumedTagIndexesInPeriods[periodOffset];
 			const uint32_t periodIndex = static_cast<uint32_t>(periodIndexSigned);
 			Serialization::writeUint32(std::span(mixedInData).subspan(0, 4), periodIndex);
 
 			const Cryptography::HashResult& hash = clientHash;
-			for (size_t i = 0; i < mTagsPerPeriod / IDENTIFICATION_TAGS_PER_HASH; ++i)
+			const size_t firstBlockIndex = firstUnconsumedTagIndex / IDENTIFICATION_TAGS_PER_HASH;
+			for (size_t i = firstBlockIndex; i < mTagsPerPeriod / IDENTIFICATION_TAGS_PER_HASH; ++i)
 			{
 				Serialization::writeUint32(std::span(mixedInData).subspan(4, 4), static_cast<uint32_t>(i));
 				HMAC_blake2b(hash, mixedInData, tempResult);
 				for (size_t j = 0; j < IDENTIFICATION_TAGS_PER_HASH; ++j)
 				{
+					const uint32_t tagIndexInPeriod = static_cast<uint32_t>(i * IDENTIFICATION_TAGS_PER_HASH + j);
+					if (tagIndexInPeriod < firstUnconsumedTagIndex)
+					{
+						continue;
+					}
+
 					const uint64_t tag = Serialization::readUint64(std::span<const std::byte>(tempResult).subspan(j * IDENTIFICATION_TAG_LEN_BYTES, IDENTIFICATION_TAG_LEN_BYTES));
 					mTags.emplace(
 						tag,
 						TagPayload{
 							.clientIndex = clientIdx,
 							.periodIndex = periodIndex,
-							.keyIndexInPeriod = static_cast<uint32_t>(i * IDENTIFICATION_TAGS_PER_HASH + j),
+							.keyIndexInPeriod = tagIndexInPeriod,
 						}
 					);
 				}
@@ -79,23 +101,21 @@ namespace Cryptography
 			removeTagsForPeriods(static_cast<uint32_t>(firstIndexToKeep));
 		}
 
-		const int32_t firstIndexToPopulate = std::max(lastPeriodIndex + 2, currentPeriodIndex - 1);
-		const int32_t lastIndexToPopulate = currentPeriodIndex + 1;
-		for (uint32_t clientIdx = 0; clientIdx < clientHashes.size(); ++clientIdx)
+		const int32_t firstPeriodIndexToPopulate = std::max(lastPeriodIndex + 2, currentPeriodIndex - 1);
+		const int32_t lastPeriodIndexToPopulate = currentPeriodIndex + 1;
+
+		// since we are adding periods due to progressing time, new periods will be empty
+		std::array<uint32_t, 3> emptyArray{};
+		const size_t numberOfPeriods = static_cast<size_t>(lastPeriodIndexToPopulate + 1 - firstPeriodIndexToPopulate);
+		if (emptyArray.size() < numberOfPeriods)
 		{
-			appendOneClientTagsForPeriods(clientHashes[clientIdx], clientIdx, firstIndexToPopulate, lastIndexToPopulate);
+			reportReleaseError("Logical error: we are trying to generate tags form more than 3 periods");
+			return;
 		}
-	}
 
-	void IdentificationTagMap::resetMap(const std::vector<HashResult>& clientHashes, const int32_t currentPeriodIndex) noexcept
-	{
-		mTags.clear();
-
-		const int32_t firstIndexToPopulate = currentPeriodIndex - 1;
-		const int32_t lastIndexToPopulate = currentPeriodIndex + 1;
 		for (uint32_t clientIdx = 0; clientIdx < clientHashes.size(); ++clientIdx)
 		{
-			appendOneClientTagsForPeriods(clientHashes[clientIdx], clientIdx, firstIndexToPopulate, lastIndexToPopulate);
+			appendOneClientTagsForPeriods(clientHashes[clientIdx], clientIdx, firstPeriodIndexToPopulate, lastPeriodIndexToPopulate, std::span(emptyArray).subspan(0, numberOfPeriods));
 		}
 	}
 
@@ -148,6 +168,9 @@ namespace Cryptography
 
 		void processClientModificationRequests(std::vector<Cryptography::HashResult>& clientHashes, IdentificationTagMap& tagMap, int32_t lastPeriodIndex, int32_t currentPeriodIndex, size_t numAddedClients, const std::vector<size_t>& clientsToRemove) noexcept
 		{
+			// since we are adding periods for completely new users, none of the tags were consumed yet
+			std::array<uint32_t, 3> noConsumedTagIndexes{};
+
 			debugAssert(numAddedClients <= clientHashes.size(), "Logical error, numAddedClients was incorrect: {} for clients {}", numAddedClients, clientHashes.size());
 			clientHashes.reserve(clientHashes.size() + numAddedClients);
 			if (numAddedClients > 0 && numAddedClients <= clientHashes.size())
@@ -163,7 +186,13 @@ namespace Cryptography
 					// it can be that we don't need to add anything, if we are going to regenerate the whole map anyway
 					if (firstIndexToAdd <= lastIndexToAdd)
 					{
-						tagMap.appendOneClientTagsForPeriods(clientHash, static_cast<uint32_t>(i), firstIndexToAdd, lastIndexToAdd);
+						const size_t numberOfPeriods = static_cast<size_t>(lastIndexToAdd + 1 - firstIndexToAdd);
+						if (numberOfPeriods > noConsumedTagIndexes.size()) [[unlikely]]
+						{
+							reportReleaseError("Logical error: trying to add tags for more than {} periods at once", noConsumedTagIndexes.size());
+							continue;
+						}
+						tagMap.appendOneClientTagsForPeriods(clientHash, static_cast<uint32_t>(i), firstIndexToAdd, lastIndexToAdd, std::span(noConsumedTagIndexes).subspan(0, numberOfPeriods));
 					}
 				}
 			}

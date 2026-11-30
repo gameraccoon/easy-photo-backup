@@ -37,11 +37,9 @@ namespace Cryptography
 		};
 
 	public:
-		void appendOneClientTagsForPeriods(const Cryptography::HashResult& clientHash, const uint32_t clientIdx, const int32_t firstPeriod, const int32_t lastPeriod) noexcept;
+		void appendOneClientTagsForPeriods(const Cryptography::HashResult& clientHash, const uint32_t clientIdx, const int32_t firstPeriod, const int32_t lastPeriod, std::span<const uint32_t> consumedTagIndexesInPeriods) noexcept;
 		void removeClientTags(const uint32_t clientIdx) noexcept;
 		void updateTagMap(const std::vector<Cryptography::HashResult>& clientHashes, const int32_t lastPeriodIndex, const int32_t currentPeriodIndex) noexcept;
-
-		void resetMap(const std::vector<Cryptography::HashResult>& clientHashes, const int32_t currentPeriodIndex) noexcept;
 
 		[[nodiscard]] std::optional<TagPayload> consumeTag(const uint64_t tag) noexcept;
 

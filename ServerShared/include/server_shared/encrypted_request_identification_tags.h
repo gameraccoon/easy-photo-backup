@@ -35,12 +35,12 @@ namespace ServerShared
 		std::mutex& tagMapMutex() noexcept { return mTagsMutex; }
 		[[nodiscard]] const std::vector<Cryptography::HashResult>& clientHashes() const noexcept { return mClientHashes; }
 		[[nodiscard]] const std::vector<uint32_t>& clientIndices() const noexcept { return mClientIndices; }
-		[[nodiscard]] int32_t currentTagPeriod() const noexcept { return mCurrentTagPeriod; }
+		[[nodiscard]] int32_t currentTagPeriod() const noexcept { return mCurrentTagPeriodIndex; }
 
 	private:
 		ServerConfigStorage& mConfigStorage;
 		CurrentPeriodFn mCurrentPeriodFn;
-		int32_t mCurrentTagPeriod = 0;
+		int32_t mCurrentTagPeriodIndex = 0;
 		std::vector<Cryptography::HashResult> mClientHashes;
 		std::vector<uint32_t> mClientIndices;
 		std::vector<size_t> mClientsToRemove;
