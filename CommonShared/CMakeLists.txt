@@ -50,7 +50,6 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/cipher_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/dh_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/hash_functions.cpp
-		${COMMON_SHARED_SRC_DIR}/cryptography/utils/connection_id_utils.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/crypto_wipe.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/erasable_data.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/identification_tags.cpp
