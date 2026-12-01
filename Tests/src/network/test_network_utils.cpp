@@ -1,14 +1,18 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
 #include <vector>
 
 #include "tests/assert_helper.h"
+#include "tests/helper_utils.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/noise/cipher_utils.h"
+#include "common_shared/cryptography/utils/random.h"
 #include "common_shared/network/raw_sockets.h"
 #include "common_shared/network/utils.h"
 
@@ -178,6 +182,154 @@ TEST_F(NetworkUtilsTest, Recv_MoreBytesThanRequested_ReturnsError)
 
 	size_t receivedBytes = 0;
 	const std::optional<std::string> result = Network::recv(1, buffer, 2, receivedBytes);
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_FALSE(result->empty());
+}
+
+TEST_F(NetworkUtilsTest, SendEncrypted_EncryptsDataAndIncrementsNonce)
+{
+	constexpr Network::RawSocket socket = 7;
+	std::array<std::byte, Cryptography::CipherKeySize> key = {};
+	Cryptography::fillWithRandomBytes(key);
+
+	Noise::CipherStateSending sendingState;
+	sendingState.cipherKey.raw = key;
+	Noise::CipherStateReceiving receivingState;
+	receivingState.cipherKey.raw = key;
+
+	const std::vector<std::byte> plaintext = strToBytes("hello encrypted world");
+	std::vector<std::byte> buffer(plaintext.size() + Cryptography::CipherAuthDataSize);
+	std::copy(plaintext.begin(), plaintext.end(), buffer.begin());
+
+	std::vector<std::byte> sentData;
+	Network::gSendTestMock = [&sentData](Network::RawSocket /*socket*/, const char* mockBuffer, int dataSize, int /*flags*/) -> int {
+		sentData.assign(reinterpret_cast<const std::byte*>(mockBuffer), reinterpret_cast<const std::byte*>(mockBuffer) + dataSize);
+		return dataSize;
+	};
+
+	const std::optional<std::string> result = Network::sendEncrypted(socket, buffer, plaintext.size(), sendingState);
+
+	EXPECT_FALSE(result.has_value());
+	EXPECT_EQ(sendingState.nonce, uint64_t{ 1 });
+	ASSERT_EQ(sentData.size(), plaintext.size() + Cryptography::CipherAuthDataSize);
+
+	std::vector<std::byte> decrypted = sentData;
+	ASSERT_EQ(Noise::Utils::decryptTransportMessageInplace(receivingState, decrypted), Cryptography::DecryptResult::Success);
+	EXPECT_EQ(receivingState.nonce, uint64_t{ 1 });
+	EXPECT_EQ(std::vector<std::byte>(decrypted.begin(), decrypted.begin() + static_cast<std::ptrdiff_t>(plaintext.size())), plaintext);
+}
+
+TEST_F(NetworkUtilsTest, SendEncrypted_BufferTooSmall_ReturnsErrorAndDoesNotSend)
+{
+	std::vector<std::byte> buffer(Cryptography::CipherAuthDataSize);
+	bool wasSendCalled = false;
+	Network::gSendTestMock = [&wasSendCalled](Network::RawSocket /*socket*/, const char* /*buffer*/, int dataSize, int /*flags*/) -> int {
+		wasSendCalled = true;
+		return dataSize;
+	};
+
+	Noise::CipherStateSending sendingState;
+	AssertHelper::ScopedAssertDisabler d{};
+	const std::optional<std::string> result = Network::sendEncrypted(1, buffer, 1, sendingState);
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_FALSE(result->empty());
+	EXPECT_FALSE(wasSendCalled);
+}
+
+TEST_F(NetworkUtilsTest, SendEncrypted_ZeroBytes_ReturnsErrorAndDoesNotSend)
+{
+	std::array<std::byte, Cryptography::CipherAuthDataSize> buffer = {};
+	bool wasSendCalled = false;
+	Network::gSendTestMock = [&wasSendCalled](Network::RawSocket /*socket*/, const char* /*buffer*/, int dataSize, int /*flags*/) -> int {
+		wasSendCalled = true;
+		return dataSize;
+	};
+
+	Noise::CipherStateSending sendingState;
+	AssertHelper::ScopedAssertDisabler d{};
+	const std::optional<std::string> result = Network::sendEncrypted(1, buffer, 0, sendingState);
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_FALSE(result->empty());
+	EXPECT_FALSE(wasSendCalled);
+}
+
+TEST_F(NetworkUtilsTest, RecvEncrypted_DecryptsDataAndIncrementsNonce)
+{
+	constexpr Network::RawSocket socket = 8;
+	std::array<std::byte, Cryptography::CipherKeySize> key = {};
+	Cryptography::fillWithRandomBytes(key);
+
+	Noise::CipherStateSending sendingState;
+	sendingState.cipherKey.raw = key;
+	Noise::CipherStateReceiving receivingState;
+	receivingState.cipherKey.raw = key;
+
+	const std::vector<std::byte> plaintext = strToBytes("hello decrypted world");
+	std::vector<std::byte> ciphertext(plaintext.size() + Cryptography::CipherAuthDataSize);
+	std::copy(plaintext.begin(), plaintext.end(), ciphertext.begin());
+	ASSERT_EQ(Noise::Utils::encryptTransportMessageInplace(sendingState, ciphertext), Cryptography::EncryptResult::Success);
+
+	Network::gRecvTestMock = [&ciphertext](Network::RawSocket /*socket*/, char* mockBuffer, int dataSize, int /*flags*/) -> int {
+		EXPECT_EQ(static_cast<size_t>(dataSize), ciphertext.size());
+		std::copy(ciphertext.begin(), ciphertext.end(), reinterpret_cast<std::byte*>(mockBuffer));
+		return dataSize;
+	};
+
+	std::vector<std::byte> buffer(ciphertext.size());
+	size_t receivedBytes = 0;
+	const std::optional<std::string> result = Network::recvEncrypted(socket, buffer, receivedBytes, receivingState);
+
+	EXPECT_FALSE(result.has_value());
+	EXPECT_EQ(receivingState.nonce, uint64_t{ 1 });
+	ASSERT_EQ(receivedBytes, plaintext.size());
+	EXPECT_EQ(std::vector<std::byte>(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(receivedBytes)), plaintext);
+}
+
+TEST_F(NetworkUtilsTest, RecvEncrypted_BufferTooSmall_ReturnsErrorWithoutReading)
+{
+	bool wasRecvCalled = false;
+	Network::gRecvTestMock = [&wasRecvCalled](Network::RawSocket /*socket*/, char* /*buffer*/, int dataSize, int /*flags*/) -> int {
+		wasRecvCalled = true;
+		return dataSize;
+	};
+
+	Noise::CipherStateReceiving receivingState;
+	std::array<std::byte, Cryptography::CipherAuthDataSize> buffer = {};
+	size_t receivedBytes = 0;
+	const std::optional<std::string> result = Network::recvEncrypted(1, buffer, receivedBytes, receivingState);
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_FALSE(result->empty());
+	EXPECT_FALSE(wasRecvCalled);
+}
+
+TEST_F(NetworkUtilsTest, RecvEncrypted_CorruptedData_ReturnsError)
+{
+	std::array<std::byte, Cryptography::CipherKeySize> key = {};
+	Cryptography::fillWithRandomBytes(key);
+
+	Noise::CipherStateSending sendingState;
+	sendingState.cipherKey.raw = key;
+	Noise::CipherStateReceiving receivingState;
+	receivingState.cipherKey.raw = key;
+
+	const std::vector<std::byte> plaintext = strToBytes("corrupt me");
+	std::vector<std::byte> ciphertext(plaintext.size() + Cryptography::CipherAuthDataSize);
+	std::copy(plaintext.begin(), plaintext.end(), ciphertext.begin());
+	ASSERT_EQ(Noise::Utils::encryptTransportMessageInplace(sendingState, ciphertext), Cryptography::EncryptResult::Success);
+	ciphertext.back() ^= std::byte{ 0xFF };
+
+	Network::gRecvTestMock = [&ciphertext](Network::RawSocket /*socket*/, char* mockBuffer, int dataSize, int /*flags*/) -> int {
+		std::copy(ciphertext.begin(), ciphertext.end(), reinterpret_cast<std::byte*>(mockBuffer));
+		return dataSize;
+	};
+
+	std::vector<std::byte> buffer(ciphertext.size());
+	size_t receivedBytes = 0;
+	const std::optional<std::string> result = Network::recvEncrypted(1, buffer, receivedBytes, receivingState);
 
 	ASSERT_TRUE(result.has_value());
 	EXPECT_FALSE(result->empty());
