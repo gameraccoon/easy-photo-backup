@@ -110,3 +110,85 @@ TEST(SerializationHelpers, GenericDeserializationWrapper_ReadFromBufferWithNoSpa
 
 	EXPECT_EQ(buffer, vectorToArray<32>(hexToBytes("0000000000000000000000000000000000000000000000000000000000000000")));
 }
+
+TEST(SerializationHelpers, ByteAndUint8Roundtrip_TracksReadAndWrittenBytes)
+{
+	std::array<std::byte, 8> buffer{};
+
+	{
+		Serialization::GenericSerializationWrapper serializer{ buffer };
+		EXPECT_TRUE(serializer.writeUint8(0xAB, "test uint8"));
+		EXPECT_TRUE(serializer.writeByte(std::byte{ 0xCD }, "test byte"));
+		EXPECT_EQ(serializer.getBytesWritten(), size_t{ 2 });
+	}
+
+	{
+		Serialization::GenericDeserializationWrapper deserializer{ buffer };
+		uint8_t resultUint8 = 0;
+		EXPECT_TRUE(deserializer.readUint8(resultUint8, "test uint8"));
+		EXPECT_EQ(resultUint8, uint8_t{ 0xAB });
+		EXPECT_EQ(deserializer.getBytesRead(), size_t{ 1 });
+		std::byte resultByte{};
+		EXPECT_TRUE(deserializer.readByte(resultByte, "test byte"));
+		EXPECT_EQ(resultByte, std::byte{ 0xCD });
+		EXPECT_EQ(deserializer.getBytesRead(), size_t{ 2 });
+	}
+}
+
+TEST(SerializationHelpers, GenericSerializationWrapper_StringTooLong_Fails)
+{
+	std::array<std::byte, 300> buffer{};
+	Serialization::GenericSerializationWrapper serializer{ buffer };
+
+	AssertHelper::ScopedAssertDisabler d{};
+	EXPECT_FALSE(serializer.writeShortString(std::string(256, 'a'), "long string"));
+	EXPECT_EQ(serializer.getBytesWritten(), size_t{ 0 });
+}
+
+TEST(SerializationHelpers, GenericDeserializationWrapper_ReadShortStringAboveLimit_Fails)
+{
+	const std::array<std::byte, 4> buffer = { std::byte{ 3 }, std::byte{ 'a' }, std::byte{ 'b' }, std::byte{ 'c' } };
+	Serialization::GenericDeserializationWrapper deserializer{ buffer };
+
+	AssertHelper::ScopedAssertDisabler d{};
+	std::string resultString = "old";
+	EXPECT_FALSE(deserializer.readShortString(resultString, "limited string", 2));
+	EXPECT_EQ(resultString, "old");
+}
+
+TEST(SerializationHelpers, GenericDeserializationWrapper_SkipBytesToEndOfBuffer_Succeeds)
+{
+	const std::array<std::byte, 4> buffer = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
+	Serialization::GenericDeserializationWrapper deserializer{ buffer };
+
+	EXPECT_TRUE(deserializer.skipBytes(2));
+	EXPECT_TRUE(deserializer.skipBytes(2));
+	EXPECT_EQ(deserializer.getBytesRead(), buffer.size());
+}
+
+TEST(SerializationHelpers, GenericDeserializationWrapper_SkipZeroBytes_Succeeds)
+{
+	const std::array<std::byte, 4> buffer = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
+	Serialization::GenericDeserializationWrapper deserializer{ buffer };
+
+	EXPECT_TRUE(deserializer.skipBytes(0));
+	EXPECT_EQ(deserializer.getBytesRead(), size_t{ 0 });
+}
+
+TEST(SerializationHelpers, GenericDeserializationWrapper_SkipEmptyString_Succeeds)
+{
+	const std::array<std::byte, 1> buffer = { std::byte{ 0 } };
+	Serialization::GenericDeserializationWrapper deserializer{ buffer };
+
+	EXPECT_TRUE(deserializer.skipShortString("empty string"));
+	EXPECT_EQ(deserializer.getBytesRead(), buffer.size());
+}
+
+TEST(SerializationHelpers, GenericDeserializationWrapper_SkipStringAtEndOfBuffer_Succeeds)
+{
+	const std::array<std::byte, 3> buffer = { std::byte{ 2 }, std::byte{ 'a' }, std::byte{ 'b' } };
+	Serialization::GenericDeserializationWrapper deserializer{ buffer };
+
+	EXPECT_TRUE(deserializer.skipShortString("last string"));
+	EXPECT_EQ(deserializer.getBytesRead(), buffer.size());
+}

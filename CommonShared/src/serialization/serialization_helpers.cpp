@@ -166,8 +166,8 @@ namespace Serialization
 	bool GenericDeserializationWrapper::skipBytes(size_t bytesToSkip) noexcept
 	{
 		const size_t resultOffset = mBytesRead + bytesToSkip;
-		// the second check is to avoid size_t overflow
-		if (resultOffset < mBuffer.size() && resultOffset > mBytesRead)
+		// check for size_t overflow, and that the data is within the buffer (the end of the buffer is allowed)
+		if (resultOffset >= mBytesRead && resultOffset <= mBuffer.size())
 		{
 			mBytesRead = resultOffset;
 			return true;
