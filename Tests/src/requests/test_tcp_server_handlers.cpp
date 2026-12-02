@@ -28,6 +28,7 @@
 #include "server_shared/encrypted_request_function.h"
 #include "server_shared/pairing_request_function.h"
 #include "server_shared/server_storage.h"
+#include "server_shared/tcp_server.h"
 
 namespace
 {
@@ -399,6 +400,34 @@ TEST_F(TcpServerHandlersTest, EncryptedHandleClient_KnownTagWithoutClientBinding
 
 	EXPECT_FALSE(sent);
 	EXPECT_FALSE(tags.consumeTag(tag).has_value());
+}
+
+TEST_F(TcpServerHandlersTest, RunServer_NoProcessClientFn_ReturnsErrorWithoutTouchingSocket)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	std::promise<uint16_t> portPromise;
+	std::future<uint16_t> portFuture = portPromise.get_future();
+	bool onClientConnectedCalled = false;
+
+	AssertHelper::ScopedAssertDisabler assertDisabler{};
+	const std::optional<std::string> result = TcpServer::runServer(
+		static_cast<Network::RawSocket>(0),
+		*storage,
+		"127.0.0.1",
+		Network::AddressType::IpV4,
+		portPromise,
+		[&onClientConnectedCalled] {
+			onClientConnectedCalled = true;
+		},
+		{}
+	);
+
+	ASSERT_TRUE(result.has_value());
+	EXPECT_NE(result->find("processClientFn"), std::string::npos);
+	EXPECT_FALSE(onClientConnectedCalled);
+	EXPECT_EQ(portFuture.wait_for(std::chrono::seconds(0)), std::future_status::timeout);
 }
 
 TEST_F(TcpServerHandlersTest, EncryptedHandleClient_KnownTagWithClientBinding_ConsumesTagAndStopsOnBadHandshake)
