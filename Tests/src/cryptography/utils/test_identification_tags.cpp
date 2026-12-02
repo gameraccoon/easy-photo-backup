@@ -1,6 +1,8 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
+#include <chrono>
+
 #include "tests/helper_utils.h"
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
@@ -585,4 +587,153 @@ TEST(IdentificationTags, HandshakeHash_GenerateSingleTagForPeriod_TagsMatchRustR
 	EXPECT_EQ(uint64_t(0x8914424BEF1ACBB0), Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(identificationHash, 11, 100));
 	EXPECT_EQ(uint64_t(0x7A941E7EBAAA6531), Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(identificationHash, 11, 101));
 	EXPECT_EQ(uint64_t(0x18DA05AB3A7096F9), Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(identificationHash, 10, 101));
+}
+
+TEST(IdentificationTags, ApplyPendingRemovals_NoClientsToRemove_ChangesNothing)
+{
+	constexpr size_t PeriodSize = 16;
+	constexpr uint32_t Period = 700;
+	Cryptography::IdentificationTagMap tagMap{ PeriodSize };
+	const std::array<uint32_t, 3> noConsumedTagIndexes = { 0, 0, 0 };
+
+	Cryptography::HashResult clientHash;
+	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+	tagMap.appendOneClientTagsForPeriods(clientHash, 0, Period, Period + 2, noConsumedTagIndexes);
+
+	std::vector<Cryptography::HashResult> clientHashes;
+	clientHashes.push_back(clientHash.clone());
+	std::vector<uint32_t> clientIds = { 42 };
+
+	std::vector<size_t> clientsToRemove;
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+
+	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
+	ASSERT_EQ(clientIds.size(), size_t{ 1 });
+	EXPECT_EQ(clientIds[0], 42u);
+	EXPECT_TRUE(clientsToRemove.empty());
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(clientHash, Period, 0)
+	);
+	ASSERT_TRUE(payload.has_value());
+	EXPECT_EQ(payload->clientIndex, 0u);
+}
+
+TEST(IdentificationTags, ApplyPendingRemovals_RemoveMiddleClient_CompactsDataAndRemapsTagIndexes)
+{
+	constexpr size_t PeriodSize = 16;
+	constexpr uint32_t FirstPeriod = 800;
+	Cryptography::IdentificationTagMap tagMap{ PeriodSize };
+	const std::array<uint32_t, 3> noConsumedTagIndexes = { 0, 0, 0 };
+
+	std::vector<Cryptography::HashResult> clientHashes;
+	std::vector<uint32_t> clientIds;
+	for (uint32_t clientIdx = 0; clientIdx < 3; ++clientIdx)
+	{
+		Cryptography::HashResult clientHash;
+		fillWithTestRandomBytes(clientHash, getSessionRandomSeed() + clientIdx);
+		tagMap.appendOneClientTagsForPeriods(clientHash, clientIdx, FirstPeriod, FirstPeriod + 2, noConsumedTagIndexes);
+		clientHashes.push_back(clientHash.clone());
+		clientIds.push_back(10 * (clientIdx + 1));
+	}
+
+	const Cryptography::HashResult firstClientHash = clientHashes[0].clone();
+	const Cryptography::HashResult removedClientHash = clientHashes[1].clone();
+	const Cryptography::HashResult lastClientHash = clientHashes[2].clone();
+
+	// this is what the production code does before compacting the vectors
+	tagMap.removeClientTags(1);
+
+	std::vector<size_t> clientsToRemove = { 1 };
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+
+	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
+	ASSERT_EQ(clientIds.size(), size_t{ 2 });
+	EXPECT_EQ(clientIds[0], 10u);
+	EXPECT_EQ(clientIds[1], 30u);
+	EXPECT_TRUE(clientsToRemove.empty());
+
+	for (uint32_t periodIndex = FirstPeriod; periodIndex <= FirstPeriod + 2; ++periodIndex)
+	{
+		for (uint32_t indexInPeriod = 0; indexInPeriod < PeriodSize; ++indexInPeriod)
+		{
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> firstPayload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(firstClientHash, periodIndex, indexInPeriod)
+			);
+			ASSERT_TRUE(firstPayload.has_value());
+			EXPECT_EQ(firstPayload->clientIndex, 0u);
+
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> lastPayload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(lastClientHash, periodIndex, indexInPeriod)
+			);
+			ASSERT_TRUE(lastPayload.has_value());
+			EXPECT_EQ(lastPayload->clientIndex, 1u);
+
+			const std::optional<Cryptography::IdentificationTagMap::TagPayload> removedPayload = tagMap.consumeTag(
+				Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(removedClientHash, periodIndex, indexInPeriod)
+			);
+			EXPECT_FALSE(removedPayload.has_value());
+		}
+	}
+}
+
+TEST(IdentificationTags, ApplyPendingRemovals_RemoveMultipleUnorderedClients_RemapsRemainingClients)
+{
+	constexpr size_t PeriodSize = 16;
+	constexpr uint32_t Period = 900;
+	Cryptography::IdentificationTagMap tagMap{ PeriodSize };
+	const std::array<uint32_t, 3> noConsumedTagIndexes = { 0, 0, 0 };
+
+	std::vector<Cryptography::HashResult> clientHashes;
+	std::vector<uint32_t> clientIds;
+	for (uint32_t clientIdx = 0; clientIdx < 4; ++clientIdx)
+	{
+		Cryptography::HashResult clientHash;
+		fillWithTestRandomBytes(clientHash, getSessionRandomSeed() + clientIdx);
+		tagMap.appendOneClientTagsForPeriods(clientHash, clientIdx, Period, Period + 2, noConsumedTagIndexes);
+		clientHashes.push_back(clientHash.clone());
+		clientIds.push_back(clientIdx);
+	}
+
+	const Cryptography::HashResult secondClientHash = clientHashes[1].clone();
+	const Cryptography::HashResult fourthClientHash = clientHashes[3].clone();
+
+	tagMap.removeClientTags(0);
+	tagMap.removeClientTags(2);
+
+	// the list is intentionally not sorted, the function has to sort it itself
+	std::vector<size_t> clientsToRemove = { 2, 0 };
+	Cryptography::IdentificationTagsUtils::applyPendingRemovals(clientHashes, clientIds, tagMap, std::move(clientsToRemove));
+
+	ASSERT_EQ(clientHashes.size(), size_t{ 2 });
+	ASSERT_EQ(clientIds.size(), size_t{ 2 });
+	EXPECT_EQ(clientIds[0], 1u);
+	EXPECT_EQ(clientIds[1], 3u);
+	EXPECT_TRUE(clientsToRemove.empty());
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> secondPayload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(secondClientHash, Period, 0)
+	);
+	ASSERT_TRUE(secondPayload.has_value());
+	EXPECT_EQ(secondPayload->clientIndex, 0u);
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> fourthPayload = tagMap.consumeTag(
+		Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(fourthClientHash, Period, 0)
+	);
+	ASSERT_TRUE(fourthPayload.has_value());
+	EXPECT_EQ(fourthPayload->clientIndex, 1u);
+}
+
+TEST(IdentificationTags, GetCurrentDayIndex_ReturnsCurrentDaysSinceEpoch)
+{
+	const auto currentDayIndex = [] {
+		return static_cast<int32_t>(std::chrono::duration_cast<std::chrono::days>(std::chrono::system_clock::now().time_since_epoch()).count());
+	};
+
+	const int32_t before = currentDayIndex();
+	const int32_t result = Cryptography::IdentificationTagsUtils::getCurrentDayIndex();
+	const int32_t after = currentDayIndex();
+
+	EXPECT_GE(result, before);
+	EXPECT_LE(result, after);
 }
