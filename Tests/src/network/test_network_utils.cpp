@@ -51,6 +51,22 @@ TEST_F(NetworkUtilsTest, ParseAddress_Ipv4Address_ReturnsAddress)
 	EXPECT_EQ(parsedAddress.addressType, Network::AddressType::IpV4);
 }
 
+TEST_F(NetworkUtilsTest, ParseAddress_Ipv6Address_ReturnsAddress)
+{
+	sockaddr_in6 address{};
+	address.sin6_family = AF_INET6;
+	address.sin6_port = htons(9090);
+	ASSERT_EQ(inet_pton(AF_INET6, "::1", &address.sin6_addr), 1);
+
+	const std::variant<Network::NetworkAddress, std::string> result = Network::parseAddress(&address, sizeof(address));
+
+	ASSERT_TRUE(std::holds_alternative<Network::NetworkAddress>(result));
+	const Network::NetworkAddress& parsedAddress = std::get<Network::NetworkAddress>(result);
+	EXPECT_EQ(parsedAddress.ip, "::1");
+	EXPECT_EQ(parsedAddress.port, 9090);
+	EXPECT_EQ(parsedAddress.addressType, Network::AddressType::IpV6);
+}
+
 TEST_F(NetworkUtilsTest, Send_MockAcceptsData_ReturnsNoError)
 {
 	constexpr Network::RawSocket socket = 42;
