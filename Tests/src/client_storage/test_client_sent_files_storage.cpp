@@ -749,6 +749,15 @@ TEST(ClientSentFilesStorage, ActivityJournalRecord_Format_ReturnsExpectedString)
 	}
 }
 
+TEST(ClientSentFilesStorage, ActivityJournalRecord_ConvertTimeToMs_ReturnsMillisecondsSinceEpoch)
+{
+	constexpr int64_t expectedMs = 1786369187509;
+	const std::chrono::system_clock::time_point timePoint = std::chrono::system_clock::time_point(std::chrono::milliseconds(expectedMs));
+
+	EXPECT_EQ(ClientSentFilesStorage::ActivityJournalRecord::convertTimeToMs(timePoint), static_cast<uint64_t>(expectedMs));
+	EXPECT_EQ(ClientSentFilesStorage::ActivityJournalRecord::convertTimeToMs(std::chrono::system_clock::time_point{}), uint64_t{ 0 });
+}
+
 TEST_F(ClientSentFilesStorageTest, Storage_ConsumeIdentificationKey_IncrementsIndexInCurrentPeriod)
 {
 	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);

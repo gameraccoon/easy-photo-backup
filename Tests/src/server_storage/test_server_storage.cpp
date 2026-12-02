@@ -1,7 +1,10 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
+#include <algorithm>
 #include <filesystem>
+#include <string>
+#include <vector>
 
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
@@ -29,6 +32,18 @@ protected:
 	std::optional<std::array<uint32_t, 3>> tagIndexes(uint32_t previous, uint32_t current, uint32_t next)
 	{
 		return std::optional<std::array<uint32_t, 3>>{ { previous, current, next } };
+	}
+
+	static ServerConfigStorage::ClientBinding makeRandomBinding(std::string clientName)
+	{
+		ServerConfigStorage::ClientBinding binding;
+		binding.clientName = std::move(clientName);
+		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
+		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
+		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		return binding;
 	}
 };
 
@@ -396,4 +411,119 @@ TEST_F(ServerStorageTest, Storage_RemoveConfirmedBinding_IdentificationKeysForOt
 
 	EXPECT_EQ(storage->getFirstIdentificationKeyIndexesInPeriods(20, ServerConfigStorage::IdentificationTagType::Nsd, 1), tagIndexes(71, 81, 91));
 	EXPECT_EQ(storage->getFirstIdentificationKeyIndexesInPeriods(20, ServerConfigStorage::IdentificationTagType::EncryptedRequest, 1), tagIndexes(111, 121, 131));
+}
+
+TEST_F(ServerStorageTest, EmptyStorage_GetAllConfirmedClients_ReturnsEmpty)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	EXPECT_TRUE(configStorage->getAllConfirmedClients().empty());
+}
+
+TEST_F(ServerStorageTest, Storage_AddTwoClients_GetAllReturnsBoth)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const std::optional<ServerConfigStorage::ConnectionIdx> idx1 = configStorage->addConfirmedClientBinding(makeRandomBinding("client one"));
+	const std::optional<ServerConfigStorage::ConnectionIdx> idx2 = configStorage->addConfirmedClientBinding(makeRandomBinding("client two"));
+	ASSERT_TRUE(idx1.has_value());
+	ASSERT_TRUE(idx2.has_value());
+
+	const std::vector<ServerConfigStorage::ConfirmedClientListItem> clients = configStorage->getAllConfirmedClients();
+	ASSERT_EQ(clients.size(), size_t{ 2 });
+
+	const auto findByIdx = [&clients](ServerConfigStorage::ConnectionIdx idx) {
+		return std::find_if(clients.begin(), clients.end(), [idx](const ServerConfigStorage::ConfirmedClientListItem& item) {
+			return item.connectionIdx == idx;
+		});
+	};
+
+	const auto client1 = findByIdx(*idx1);
+	ASSERT_NE(client1, clients.end());
+	EXPECT_EQ(client1->clientName, "client one");
+
+	const auto client2 = findByIdx(*idx2);
+	ASSERT_NE(client2, clients.end());
+	EXPECT_EQ(client2->clientName, "client two");
+}
+
+TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBothTypes)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const ServerConfigStorage::ClientBinding binding1 = makeRandomBinding("client one");
+	const ServerConfigStorage::ClientBinding binding2 = makeRandomBinding("client two");
+	const std::optional<ServerConfigStorage::ConnectionIdx> idx1 = configStorage->addConfirmedClientBinding(ServerConfigStorage::ClientBinding{
+		.clientName = binding1.clientName,
+		.nsdIdentificationHash = binding1.nsdIdentificationHash.clone(),
+		.encryptedRequestIdentificationHash = binding1.encryptedRequestIdentificationHash.clone(),
+		.remoteStaticKey = binding1.remoteStaticKey.clone(),
+		.staticKeys = binding1.staticKeys.clone(),
+	});
+	const std::optional<ServerConfigStorage::ConnectionIdx> idx2 = configStorage->addConfirmedClientBinding(ServerConfigStorage::ClientBinding{
+		.clientName = binding2.clientName,
+		.nsdIdentificationHash = binding2.nsdIdentificationHash.clone(),
+		.encryptedRequestIdentificationHash = binding2.encryptedRequestIdentificationHash.clone(),
+		.remoteStaticKey = binding2.remoteStaticKey.clone(),
+		.staticKeys = binding2.staticKeys.clone(),
+	});
+	ASSERT_TRUE(idx1.has_value());
+	ASSERT_TRUE(idx2.has_value());
+
+	const auto findHash = [](const std::vector<Cryptography::HashResult>& hashes, const std::vector<ServerConfigStorage::ConnectionIdx>& ids, ServerConfigStorage::ConnectionIdx idx) -> const Cryptography::HashResult* {
+		const auto it = std::find(ids.begin(), ids.end(), idx);
+		if (it == ids.end())
+		{
+			return nullptr;
+		}
+		return &hashes[static_cast<size_t>(std::distance(ids.begin(), it))];
+	};
+
+	{
+		std::vector<Cryptography::HashResult> hashes;
+		std::vector<ServerConfigStorage::ConnectionIdx> ids;
+		size_t numAdded = 0;
+		std::vector<size_t> indicesToRemove;
+		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, hashes, ids, numAdded, indicesToRemove);
+
+		ASSERT_EQ(numAdded, size_t{ 2 });
+		ASSERT_EQ(hashes.size(), size_t{ 2 });
+		ASSERT_EQ(ids.size(), size_t{ 2 });
+		EXPECT_TRUE(indicesToRemove.empty());
+
+		const Cryptography::HashResult* hash1 = findHash(hashes, ids, *idx1);
+		const Cryptography::HashResult* hash2 = findHash(hashes, ids, *idx2);
+		ASSERT_NE(hash1, nullptr);
+		ASSERT_NE(hash2, nullptr);
+		EXPECT_EQ(*hash1, binding1.nsdIdentificationHash);
+		EXPECT_EQ(*hash2, binding2.nsdIdentificationHash);
+
+		// calling it again with the same input should not add the same clients twice
+		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, hashes, ids, numAdded, indicesToRemove);
+		EXPECT_EQ(numAdded, size_t{ 0 });
+		EXPECT_EQ(hashes.size(), size_t{ 2 });
+		EXPECT_EQ(ids.size(), size_t{ 2 });
+	}
+
+	{
+		std::vector<Cryptography::HashResult> hashes;
+		std::vector<ServerConfigStorage::ConnectionIdx> ids;
+		size_t numAdded = 0;
+		std::vector<size_t> indicesToRemove;
+		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::EncryptedRequest, hashes, ids, numAdded, indicesToRemove);
+
+		ASSERT_EQ(numAdded, size_t{ 2 });
+		ASSERT_EQ(hashes.size(), size_t{ 2 });
+		ASSERT_EQ(ids.size(), size_t{ 2 });
+
+		const Cryptography::HashResult* hash1 = findHash(hashes, ids, *idx1);
+		const Cryptography::HashResult* hash2 = findHash(hashes, ids, *idx2);
+		ASSERT_NE(hash1, nullptr);
+		ASSERT_NE(hash2, nullptr);
+		EXPECT_EQ(*hash1, binding1.encryptedRequestIdentificationHash);
+		EXPECT_EQ(*hash2, binding2.encryptedRequestIdentificationHash);
+	}
 }
