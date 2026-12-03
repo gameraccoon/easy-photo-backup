@@ -135,7 +135,7 @@ TEST(SerializationHelpers, ByteAndUint8Roundtrip_TracksReadAndWrittenBytes)
 	}
 }
 
-TEST(SerializationHelpers, GenericSerializationWrapper_StringTooLong_Fails)
+TEST(SerializationHelpers, GenericSerializationWrapper_SerializesVeryLongString_Fails)
 {
 	std::array<std::byte, 300> buffer{};
 	Serialization::GenericSerializationWrapper serializer{ buffer };
