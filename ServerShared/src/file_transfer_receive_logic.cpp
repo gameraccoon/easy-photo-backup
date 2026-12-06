@@ -447,6 +447,12 @@ namespace FileTransferReceiveLogic
 							[this] {
 								batchData.currentFileNetworkPath.resize(batchData.currentFileNetworkPathSize);
 								batchData.batchMetadataSizeBytes += batchData.currentFileNetworkPathSize;
+
+								// we can't read zero file path below, so allocate it here once (the fail will fail later)
+								if (batchData.currentFileNetworkPathSize == 0)
+								{
+									batchData.filePathsNative.push_back(batchData.currentFileNetworkPath);
+								}
 							}
 						))
 					{
