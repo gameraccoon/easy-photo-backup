@@ -694,6 +694,15 @@ namespace FileTransferSendLogic
 					}
 					errorStartIndex += 8;
 				}
+
+				for (size_t i : errorFileIndices)
+				{
+					if (i >= transferData.filesAwaitingConfirmation.size())
+					{
+						reportDebugError("We got out of bounds error file index, this means client and server did not agree on the file transfer state. got {}, max {}", i, transferData.filesAwaitingConfirmation.size());
+						return false;
+					}
+				}
 			}
 
 			assertFatalRelease(posInChunk == (BitsetOffset + bytesInBitset) % AnswerChunkSize || posInChunk == AnswerChunkSize, "Unexpected chunk pos {} == {}", posInChunk, (BitsetOffset + bytesInBitset) % AnswerChunkSize);
