@@ -643,7 +643,11 @@ namespace FileTransferSendLogic
 			static_assert(AnswerChunkSize >= 3, "This code doesn't expect answer chunk size less than 3 bytes");
 			static_assert(ChunksBetweenAnswers * ChunkSize > 2 + 8, "We can't have less data sent between answers than the size of the static metadata + 1");
 
-			debugAssert(statusesToRead == transferData.filesAwaitingConfirmation.size(), "Received unexpected number of file statuses expected {} got {}", transferData.filesAwaitingConfirmation.size(), statusesToRead);
+			if (statusesToRead != transferData.filesAwaitingConfirmation.size())
+			{
+				reportDebugError("Received unexpected number of file statuses expected {} got {}", transferData.filesAwaitingConfirmation.size(), statusesToRead);
+				return false;
+			}
 
 			const size_t bytesInBitset = (statusesToRead + 7) / 8;
 
