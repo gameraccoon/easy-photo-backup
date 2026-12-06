@@ -2,6 +2,8 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <format>
 #include <optional>
 #include <random>
@@ -13,9 +15,12 @@
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/noise/cipher_utils.h"
 #include "common_shared/cryptography/utils/random.h"
 #include "common_shared/multithreading/message_pipe.h"
 #include "common_shared/network/protocol.h"
+#include "common_shared/network/utils.h"
+#include "common_shared/serialization/number_serialization.h"
 
 #include "client_shared/file_transfer_send_logic.h"
 
@@ -27,6 +32,43 @@ static constexpr size_t BytesBetweenAnswers = ChunkSize * Protocol::FileExchange
 static constexpr size_t TransportBytesBetweenAnswers = TransportChunkSize * Protocol::FileExchange::ChunksBetweenAnswers;
 static constexpr size_t StaticHeaderSize = 1 + 2 + 8;
 static constexpr size_t StaticHeaderSizePartial = StaticHeaderSize + sizeof(uint64_t);
+
+namespace
+{
+	using FileTransportChunk = std::array<std::byte, TransportChunkSize>;
+	using AnswerTransportChunk = std::array<std::byte, Protocol::FileExchange::AnswerChunkSize + Cryptography::CipherAuthDataSize>;
+
+	FileTransportChunk encryptFileTransportChunk(const Cryptography::CipherKey& cipherKey, const std::span<const std::byte> plaintext)
+	{
+		EXPECT_LE(plaintext.size(), ChunkSize);
+		FileTransportChunk result{};
+		std::copy(plaintext.begin(), plaintext.end(), result.begin());
+		Noise::CipherStateSending sender;
+		sender.cipherKey = cipherKey.clone();
+		EXPECT_EQ(Noise::Utils::encryptTransportMessageInplace(sender, result), Cryptography::EncryptResult::Success);
+		EXPECT_EQ(Noise::Utils::rekey(sender), Cryptography::EncryptResult::Success);
+		return result;
+	}
+
+	std::vector<AnswerTransportChunk> encryptAnswerTransportChunks(const Cryptography::CipherKey& cipherKey, const std::span<const std::byte> plaintext)
+	{
+		constexpr size_t AnswerPlaintextSize = Protocol::FileExchange::AnswerChunkSize;
+		std::vector<AnswerTransportChunk> result;
+		result.reserve((plaintext.size() + AnswerPlaintextSize - 1) / AnswerPlaintextSize);
+		Noise::CipherStateSending sender;
+		sender.cipherKey = cipherKey.clone();
+		for (size_t offset = 0; offset < plaintext.size(); offset += AnswerPlaintextSize)
+		{
+			AnswerTransportChunk chunk{};
+			const size_t bytesToCopy = std::min(AnswerPlaintextSize, plaintext.size() - offset);
+			std::copy(plaintext.begin() + offset, plaintext.begin() + offset + bytesToCopy, chunk.begin());
+			EXPECT_EQ(Noise::Utils::encryptTransportMessageInplace(sender, chunk), Cryptography::EncryptResult::Success);
+			EXPECT_EQ(Noise::Utils::rekey(sender), Cryptography::EncryptResult::Success);
+			result.push_back(chunk);
+		}
+		return result;
+	}
+}
 
 struct TestFileExchangeFile
 {
@@ -971,6 +1013,210 @@ TEST_F(FileSendReceiveTest, Roundtrip_InvalidResumeOffset_FileIsResentFromBeginn
 		{ fileToSend },
 		{ fileToSend }
 	);
+}
+
+TEST_F(FileSendReceiveTest, ZeroLengthFilePath_ReceiveTransferChunk_NoFatalAssert)
+{
+	Cryptography::CipherKey clientToServerKey;
+	Cryptography::fillWithRandomBytes(clientToServerKey);
+	Cryptography::CipherKey serverToClientKey;
+	Cryptography::fillWithRandomBytes(serverToClientKey);
+
+	static_assert(ChunkSize >= 12, "This test won't work for ChunkSize less than 12");
+	std::vector<std::byte> chunkPlaintext(ChunkSize, std::byte{0});
+	chunkPlaintext[0] = std::byte{ 1 }; // num files byte
+	chunkPlaintext[11] = std::byte{ 0 }; // file len
+	const FileTransportChunk fileChunk = encryptFileTransportChunk(clientToServerKey, chunkPlaintext);
+
+	constexpr Network::RawSocket receiverSocket = 2;
+	size_t receiveCount = 0;
+	Network::gRecvTestMock = [&fileChunk, &receiveCount](Network::RawSocket, char* buffer, int bufferSize, int) -> int {
+		if (receiveCount == 0 && bufferSize == static_cast<int>(fileChunk.size()))
+		{
+			std::memcpy(buffer, fileChunk.data(), fileChunk.size());
+			++receiveCount;
+			return bufferSize;
+		}
+		return -1;
+	};
+	Network::gSendTestMock = [](Network::RawSocket, const char*, int bufferSize, int) -> int {
+		return bufferSize;
+	};
+
+	Noise::CipherStateSending answerSender;
+	answerSender.cipherKey = serverToClientKey.clone();
+	Noise::CipherStateReceiving fileReceiver;
+	fileReceiver.cipherKey = clientToServerKey.clone();
+
+	FileTransferReceiveLogic::Mocks receiveMocks{
+		.isFileExists = [](const std::filesystem::path&) -> bool {
+			return false;
+		},
+		.openFile = [](std::ofstream&, size_t, const std::filesystem::path&) {},
+		.isFileOpen = [](std::ofstream&) -> bool {
+			return true;
+		},
+		.writeSpanIntoStream = [](std::ofstream&, std::span<const std::byte>) {},
+		.replaceFile = [](const std::filesystem::path&, const std::filesystem::path&) {},
+		.removeFile = [](const std::filesystem::path&) {},
+	};
+
+	FileTransferReceiveLogic::receiveFiles("sr", receiverSocket, answerSender, fileReceiver, receiveMocks);
+	EXPECT_EQ(receiveCount, size_t(1));
+}
+
+TEST_F(FileSendReceiveTest, AnswerWithPaddingBitError_SendFile_NoFatalAssert)
+{
+	ClientSentFilesStorage clientStorage = *ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	Cryptography::CipherKey clientToServerKey;
+	Cryptography::fillWithRandomBytes(clientToServerKey);
+	Cryptography::CipherKey serverToClientKey;
+	Cryptography::fillWithRandomBytes(serverToClientKey);
+
+	const TestFileExchangeFile fileToSend{
+		.path = "file",
+		.data = generateTestFileData(8, getSessionRandomSeed()),
+	};
+
+	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{0});
+	Serialization::writeUint16(answerPlaintext[0], answerPlaintext[1], static_cast<uint16_t>(1));
+	answerPlaintext[2] = std::byte{0x01};
+	answerPlaintext[3] = static_cast<std::byte>(static_cast<uint8_t>(Protocol::FileExchange::FileReceiveStatus::PartMissing));
+	const std::vector<AnswerTransportChunk> answerChunks = encryptAnswerTransportChunks(serverToClientKey, answerPlaintext);
+
+	constexpr Network::RawSocket senderSocket = 1;
+	size_t answerIdx = 0;
+	Network::gSendTestMock = [](Network::RawSocket, const char*, int bufferSize, int) -> int {
+		return bufferSize;
+	};
+	Network::gRecvTestMock = [&answerChunks, &answerIdx](Network::RawSocket, char* buffer, int bufferSize, int) -> int {
+		if (answerIdx < answerChunks.size() && bufferSize == static_cast<int>(answerChunks[answerIdx].size()))
+		{
+			std::memcpy(buffer, answerChunks[answerIdx].data(), answerChunks[answerIdx].size());
+			++answerIdx;
+			return bufferSize;
+		}
+		return -1;
+	};
+
+	size_t fileCursor = 0;
+	FileTransferSendLogic::Mocks sendMocks{
+		.openFile = [](std::ifstream&, const std::filesystem::path&) {},
+		.getFileLength = [&fileToSend](std::ifstream&) -> uint64_t {
+			return static_cast<uint64_t>(fileToSend.data.size());
+		},
+		.isFileOpen = [](std::ifstream&) -> bool {
+			return true;
+		},
+		.seek = [&fileCursor](std::ifstream&, size_t position) {
+			fileCursor = position;
+		},
+		.readFileStreamIntoSpan = [&fileToSend, &fileCursor](std::ifstream&, std::span<std::byte> buffer) {
+			if (fileCursor + buffer.size() > fileToSend.data.size())
+			{
+				std::_Exit(1);
+			}
+			std::copy_n(fileToSend.data.begin() + fileCursor, buffer.size(), buffer.begin());
+			fileCursor += buffer.size();
+		},
+	};
+
+	Noise::CipherStateSending fileSender;
+	fileSender.cipherKey = clientToServerKey.clone();
+	Noise::CipherStateReceiving answerReceiver;
+	answerReceiver.cipherKey = serverToClientKey.clone();
+
+	AssertHelper::ScopedAssertDisabler assertDisabler;
+	FileTransferSendLogic::sendFiles(
+		std::vector<std::filesystem::path>{ fileToSend.path },
+		{},
+		"cr",
+		senderSocket,
+		clientStorage,
+		0,
+		fileSender,
+		answerReceiver,
+		sendMocks
+	);
+	EXPECT_EQ(answerIdx, answerChunks.size());
+}
+
+TEST_F(FileSendReceiveTest, AnswerWithUnexpectedStatusCount_SendFile_FileIsNotConfirmed)
+{
+	ClientSentFilesStorage clientStorage = *ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	Cryptography::CipherKey clientToServerKey;
+	Cryptography::fillWithRandomBytes(clientToServerKey);
+	Cryptography::CipherKey serverToClientKey;
+	Cryptography::fillWithRandomBytes(serverToClientKey);
+
+	const TestFileExchangeFile fileToSend{
+		.path = "file",
+		.data = generateTestFileData(8, getSessionRandomSeed()),
+	};
+
+	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{0});
+	Serialization::writeUint16(answerPlaintext[0], answerPlaintext[1], static_cast<uint16_t>(2));
+	const std::vector<AnswerTransportChunk> answerChunks = encryptAnswerTransportChunks(serverToClientKey, answerPlaintext);
+
+	constexpr Network::RawSocket senderSocket = 1;
+	size_t answerIdx = 0;
+	Network::gSendTestMock = [](Network::RawSocket, const char*, int bufferSize, int) -> int {
+		return bufferSize;
+	};
+	Network::gRecvTestMock = [&answerChunks, &answerIdx](Network::RawSocket, char* buffer, int bufferSize, int) -> int {
+		if (answerIdx < answerChunks.size() && bufferSize == static_cast<int>(answerChunks[answerIdx].size()))
+		{
+			std::memcpy(buffer, answerChunks[answerIdx].data(), answerChunks[answerIdx].size());
+			++answerIdx;
+			return bufferSize;
+		}
+		return -1;
+	};
+
+	size_t fileCursor = 0;
+	FileTransferSendLogic::Mocks sendMocks{
+		.openFile = [](std::ifstream&, const std::filesystem::path&) {},
+		.getFileLength = [&fileToSend](std::ifstream&) -> uint64_t {
+			return static_cast<uint64_t>(fileToSend.data.size());
+		},
+		.isFileOpen = [](std::ifstream&) -> bool {
+			return true;
+		},
+		.seek = [&fileCursor](std::ifstream&, size_t position) {
+			fileCursor = position;
+		},
+		.readFileStreamIntoSpan = [&fileToSend, &fileCursor](std::ifstream&, std::span<std::byte> buffer) {
+			ASSERT_LE(fileCursor + buffer.size(), fileToSend.data.size());
+			std::copy_n(fileToSend.data.begin() + fileCursor, buffer.size(), buffer.begin());
+			fileCursor += buffer.size();
+		},
+	};
+
+	Noise::CipherStateSending fileSender;
+	fileSender.cipherKey = clientToServerKey.clone();
+	Noise::CipherStateReceiving answerReceiver;
+	answerReceiver.cipherKey = serverToClientKey.clone();
+
+	{
+		AssertHelper::ScopedAssertDisabler assertDisabler;
+		FileTransferSendLogic::sendFiles(
+			std::vector<std::filesystem::path>{ fileToSend.path },
+			{},
+			"cr",
+			senderSocket,
+			clientStorage,
+			0,
+			fileSender,
+			answerReceiver,
+			sendMocks
+		);
+	}
+
+	EXPECT_EQ(answerIdx, answerChunks.size());
+	std::vector<std::filesystem::path> remainingFiles{ fileToSend.path };
+	std::vector<uint64_t> previouslySentBytes;
+	clientStorage.filterOutSentFiles(0, remainingFiles, previouslySentBytes);
+	EXPECT_EQ(remainingFiles.size(), size_t(1));
 }
 
 TEST_F(FileSendReceiveTest, Roundtrip_SendAndReceiveOneTinyFile_LoggedBeginAndEndActivityJournalRecords)
