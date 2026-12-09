@@ -68,7 +68,7 @@ namespace
 		}
 		return result;
 	}
-}
+} // namespace
 
 struct TestFileExchangeFile
 {
@@ -1023,7 +1023,7 @@ TEST_F(FileSendReceiveTest, ZeroLengthFilePath_ReceiveTransferChunk_NoFatalAsser
 	Cryptography::fillWithRandomBytes(serverToClientKey);
 
 	static_assert(ChunkSize >= 12, "This test won't work for ChunkSize less than 12");
-	std::vector<std::byte> chunkPlaintext(ChunkSize, std::byte{0});
+	std::vector<std::byte> chunkPlaintext(ChunkSize, std::byte{ 0 });
 	chunkPlaintext[0] = std::byte{ 1 }; // num files byte
 	chunkPlaintext[11] = std::byte{ 0 }; // file len
 	const FileTransportChunk fileChunk = encryptFileTransportChunk(clientToServerKey, chunkPlaintext);
@@ -1078,9 +1078,9 @@ TEST_F(FileSendReceiveTest, AnswerWithPaddingBitError_SendFile_NoFatalAssert)
 		.data = generateTestFileData(8, getSessionRandomSeed()),
 	};
 
-	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{0});
+	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{ 0 });
 	Serialization::writeUint16(answerPlaintext[0], answerPlaintext[1], static_cast<uint16_t>(1));
-	answerPlaintext[2] = std::byte{0x01};
+	answerPlaintext[2] = std::byte{ 0x01 };
 	answerPlaintext[3] = static_cast<std::byte>(static_cast<uint8_t>(Protocol::FileExchange::FileReceiveStatus::PartMissing));
 	const std::vector<AnswerTransportChunk> answerChunks = encryptAnswerTransportChunks(serverToClientKey, answerPlaintext);
 
@@ -1154,7 +1154,7 @@ TEST_F(FileSendReceiveTest, AnswerWithUnexpectedStatusCount_SendFile_FileIsNotCo
 		.data = generateTestFileData(8, getSessionRandomSeed()),
 	};
 
-	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{0});
+	std::vector<std::byte> answerPlaintext(Protocol::FileExchange::AnswerChunkSize, std::byte{ 0 });
 	Serialization::writeUint16(answerPlaintext[0], answerPlaintext[1], static_cast<uint16_t>(2));
 	const std::vector<AnswerTransportChunk> answerChunks = encryptAnswerTransportChunks(serverToClientKey, answerPlaintext);
 
