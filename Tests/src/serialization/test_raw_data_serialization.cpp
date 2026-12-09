@@ -2,6 +2,7 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include "tests/assert_helper.h"
+#include <array>
 #include <gtest/gtest.h>
 
 #include "common_shared/serialization/raw_data_serialization.h"
