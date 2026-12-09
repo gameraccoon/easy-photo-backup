@@ -67,7 +67,7 @@ TEST_F(NetworkUtilsTest, Ipv6Address_ParseAddress_ReturnsAddress)
 	EXPECT_EQ(parsedAddress.addressType, Network::AddressType::IpV6);
 }
 
-TEST_F(NetworkUtilsTest, Send_MockAcceptsData_ReturnsNoError)
+TEST_F(NetworkUtilsTest, MockAcceptsData_Send_ReturnsNoError)
 {
 	constexpr Network::RawSocket socket = 42;
 	const std::array<std::byte, 3> data = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 } };
@@ -87,26 +87,47 @@ TEST_F(NetworkUtilsTest, Send_MockAcceptsData_ReturnsNoError)
 	EXPECT_EQ(sentData, std::vector<std::byte>(data.begin(), data.end()));
 }
 
-TEST_F(NetworkUtilsTest, Send_MockFails_ReturnsError)
+TEST_F(NetworkUtilsTest, MockSendsDataInParts_Send_SendsAllAndReturnsNoError)
+{
+	constexpr Network::RawSocket socket = 42;
+	const std::array<std::byte, 5> data = { std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 }, std::byte{ 5 } };
+	std::vector<std::byte> sentData;
+
+	Network::gSendTestMock = [&sentData](Network::RawSocket /*mockSocket*/, const char* buffer, int dataSize, int /*flags*/) -> int {
+		// simulate a socket that accepts at most two bytes at a time
+		const int bytesToSend = std::min(dataSize, 2);
+		sentData.insert(sentData.end(), reinterpret_cast<const std::byte*>(buffer), reinterpret_cast<const std::byte*>(buffer) + bytesToSend);
+		return bytesToSend;
+	};
+
+	const std::optional<std::string> result = Network::send(socket, data);
+
+	EXPECT_FALSE(result.has_value());
+	EXPECT_EQ(sentData, std::vector<std::byte>(data.begin(), data.end()));
+}
+
+TEST_F(NetworkUtilsTest, MockFails_Send_ReturnsError)
 {
 	Network::gSendTestMock = [](Network::RawSocket /*socket*/, const char* /*buffer*/, int /*dataSize*/, int /*flags*/) -> int {
 		return -1;
 	};
 
-	const std::optional<std::string> result = Network::send(1, {});
+	const std::array<std::byte, 1> data = { std::byte{ 1 } };
+	const std::optional<std::string> result = Network::send(1, data);
 
 	ASSERT_TRUE(result.has_value());
 	EXPECT_FALSE(result->empty());
 }
 
-TEST_F(NetworkUtilsTest, Send_MockSendsZeroBytes_ReturnsError)
+TEST_F(NetworkUtilsTest, MockSendsZeroBytes_Send_ReturnsError)
 {
 	AssertHelper::ScopedAssertDisabler d{};
 	Network::gSendTestMock = [](Network::RawSocket /*socket*/, const char* /*buffer*/, int /*dataSize*/, int /*flags*/) -> int {
 		return 0;
 	};
 
-	const std::optional<std::string> result = Network::send(1, {});
+	const std::array<std::byte, 1> data = { std::byte{ 1 } };
+	const std::optional<std::string> result = Network::send(1, data);
 
 	ASSERT_TRUE(result.has_value());
 	EXPECT_FALSE(result->empty());
@@ -133,7 +154,7 @@ TEST_F(NetworkUtilsTest, Recv_RequestedBytesReceived_ReturnsNoError)
 	EXPECT_EQ(buffer[2], std::byte{ 0 });
 }
 
-TEST_F(NetworkUtilsTest, Recv_ReadOnceUpToBufferSize_ReturnsReceivedData)
+TEST_F(NetworkUtilsTest, ReadOnceUpToBufferSize_Recv_ReturnsReceivedData)
 {
 	std::array<std::byte, 4> buffer{};
 	Network::gRecvTestMock = [](Network::RawSocket /*socket*/, char* mockBuffer, int /*dataSize*/, int /*flags*/) -> int {
@@ -151,7 +172,7 @@ TEST_F(NetworkUtilsTest, Recv_ReadOnceUpToBufferSize_ReturnsReceivedData)
 	EXPECT_EQ(buffer[1], std::byte{ 0x22 });
 }
 
-TEST_F(NetworkUtilsTest, Recv_InvalidBytesToRead_ReturnsError)
+TEST_F(NetworkUtilsTest, InvalidBytesToRead_Recv_ReturnsError)
 {
 	std::array<std::byte, 4> buffer{};
 	size_t receivedBytes = 123;
@@ -175,7 +196,7 @@ TEST_F(NetworkUtilsTest, Recv_MockFails_ReturnsError)
 	EXPECT_FALSE(result->empty());
 }
 
-TEST_F(NetworkUtilsTest, Recv_MockSendsZeroBytes_ReturnsError)
+TEST_F(NetworkUtilsTest, MockSendsZeroBytes_Recv_ReturnsError)
 {
 	std::array<std::byte, 4> buffer{};
 	Network::gRecvTestMock = [](Network::RawSocket /*socket*/, char* /*buffer*/, int /*dataSize*/, int /*flags*/) -> int {
@@ -189,7 +210,7 @@ TEST_F(NetworkUtilsTest, Recv_MockSendsZeroBytes_ReturnsError)
 	EXPECT_FALSE(result->empty());
 }
 
-TEST_F(NetworkUtilsTest, Recv_MoreBytesThanRequested_ReturnsError)
+TEST_F(NetworkUtilsTest, MoreBytesThanRequested_Recv_ReturnsError)
 {
 	std::array<std::byte, 4> buffer{};
 	Network::gRecvTestMock = [](Network::RawSocket /*socket*/, char* /*buffer*/, int dataSize, int /*flags*/) -> int {
@@ -236,7 +257,7 @@ TEST_F(NetworkUtilsTest, SendEncrypted_EncryptsDataAndIncrementsNonce)
 	EXPECT_EQ(std::vector<std::byte>(decrypted.begin(), decrypted.begin() + static_cast<std::ptrdiff_t>(plaintext.size())), plaintext);
 }
 
-TEST_F(NetworkUtilsTest, SendEncrypted_BufferTooSmall_ReturnsErrorAndDoesNotSend)
+TEST_F(NetworkUtilsTest, BufferTooSmall_SendEncrypted_ReturnsErrorAndDoesNotSend)
 {
 	std::vector<std::byte> buffer(Cryptography::CipherAuthDataSize);
 	bool wasSendCalled = false;
@@ -254,7 +275,7 @@ TEST_F(NetworkUtilsTest, SendEncrypted_BufferTooSmall_ReturnsErrorAndDoesNotSend
 	EXPECT_FALSE(wasSendCalled);
 }
 
-TEST_F(NetworkUtilsTest, SendEncrypted_ZeroBytes_ReturnsErrorAndDoesNotSend)
+TEST_F(NetworkUtilsTest, ZeroBytes_SendEncrypted_ReturnsErrorAndDoesNotSend)
 {
 	std::array<std::byte, Cryptography::CipherAuthDataSize> buffer = {};
 	bool wasSendCalled = false;
@@ -272,7 +293,7 @@ TEST_F(NetworkUtilsTest, SendEncrypted_ZeroBytes_ReturnsErrorAndDoesNotSend)
 	EXPECT_FALSE(wasSendCalled);
 }
 
-TEST_F(NetworkUtilsTest, RecvEncrypted_DecryptsDataAndIncrementsNonce)
+TEST_F(NetworkUtilsTest, Data_RecvEncrypted_DecryptsDataAndIncrementsNonce)
 {
 	constexpr Network::RawSocket socket = 8;
 	std::array<std::byte, Cryptography::CipherKeySize> key = {};
@@ -304,7 +325,7 @@ TEST_F(NetworkUtilsTest, RecvEncrypted_DecryptsDataAndIncrementsNonce)
 	EXPECT_EQ(std::vector<std::byte>(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(receivedBytes)), plaintext);
 }
 
-TEST_F(NetworkUtilsTest, RecvEncrypted_BufferTooSmall_ReturnsErrorWithoutReading)
+TEST_F(NetworkUtilsTest, BufferTooSmall_RecvEncrypted_ReturnsErrorWithoutReading)
 {
 	bool wasRecvCalled = false;
 	Network::gRecvTestMock = [&wasRecvCalled](Network::RawSocket /*socket*/, char* /*buffer*/, int dataSize, int /*flags*/) -> int {
@@ -322,7 +343,7 @@ TEST_F(NetworkUtilsTest, RecvEncrypted_BufferTooSmall_ReturnsErrorWithoutReading
 	EXPECT_FALSE(wasRecvCalled);
 }
 
-TEST_F(NetworkUtilsTest, RecvEncrypted_CorruptedData_ReturnsError)
+TEST_F(NetworkUtilsTest, CorruptedData_RecvEncrypted_ReturnsError)
 {
 	std::array<std::byte, Cryptography::CipherKeySize> key = {};
 	Cryptography::fillWithRandomBytes(key);

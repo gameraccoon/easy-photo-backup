@@ -488,25 +488,36 @@ namespace Network
 		const int flags = 0;
 #endif
 
-		const PlatformResultSize sentSize = platformSend(socket, reinterpret_cast<const char*>(data.data()), static_cast<int>(data.size()), flags);
-		if (sentSize == -1) [[unlikely]]
+		size_t sentBytes = 0;
+		while (sentBytes < data.size())
 		{
-			return std::format("Failed to send data to socket, error code {}.", getLastSocketError());
+			const PlatformResultSize sentSize = platformSend(
+				socket,
+				reinterpret_cast<const char*>(data.data() + sentBytes),
+				static_cast<int>(data.size() - sentBytes),
+				flags
+			);
+			if (sentSize == -1) [[unlikely]]
+			{
+				const int errorCode = getLastSocketError();
+				// a signal can interrupt a send and it is safe to just retry
+				if (errorCode == EINTR)
+				{
+					continue;
+				}
+				return std::format("Failed to send data to socket, error code {}.", errorCode);
+			}
+
+			if (sentSize == 0) [[unlikely]]
+			{
+				reportDebugError("Sent size was zero, this is unexpected");
+				return std::string("Sent size was zero, this is unexpected");
+			}
+
+			sentBytes += static_cast<size_t>(sentSize);
 		}
 
-		if (sentSize == 0) [[unlikely]]
-		{
-			reportDebugError("Sent size was zero, this is unexpected");
-			return std::string("Sent size was zero, this is unexpected");
-		}
-
-		assertFatalRelease(sentSize <= static_cast<PlatformResultSize>(data.size()), "send wrote more bytes than the size of the buffer. This should never happen and may signal about a vulnerability. We have to crash so signal about the severity of this.");
-
-		if (sentSize != static_cast<PlatformResultSize>(data.size())) [[unlikely]]
-		{
-			reportDebugError("Sent size was different from the message size, this is not expected. Expected: {}, sent: {}", data.size(), sentSize);
-			return std::format("Sent size was different from the message size, this is not expected. Expected: {}, sent: {}", data.size(), sentSize);
-		}
+		assertFatalRelease(sentBytes == data.size(), "send wrote more bytes than the size of the buffer. This should never happen and may signal about a vulnerability. We have to crash so signal about the severity of this.");
 
 #ifdef DEBUG_CHECKS
 		if constexpr (debugPrintBuffers)
