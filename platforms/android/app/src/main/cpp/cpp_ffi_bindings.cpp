@@ -4,7 +4,6 @@
 
 #include <jni.h>
 
-#include "common_shared/cryptography/utils/connection_id_utils.h"
 #include "common_shared/requests/pairing_utils.h"
 
 #include "client_shared/client_storage.h"
