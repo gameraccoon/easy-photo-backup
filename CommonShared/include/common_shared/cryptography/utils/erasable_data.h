@@ -23,6 +23,8 @@ namespace Cryptography
 		KemSecretKey,
 		KemCiphertext,
 		KemSharedSecret,
+		HybridPublicKey,
+		HybridSecretKey,
 		HashResult,
 		CipherKey,
 		Nonce,
