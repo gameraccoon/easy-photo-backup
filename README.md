@@ -86,14 +86,14 @@ Examples to demonstrate the difference:
 
 ## Used Protocols
 
-Noise_XX_25519_ChaChaPoly_BLAKE2b is used for exchanging pairing information.
+Noise_XX_25519+MLKEM768_ChaChaPoly_BLAKE2b is used for exchanging pairing information.
 
-Noise_KK_25519_ChaChaPoly_BLAKE2b is used for file exchange.
+Noise_KK_25519+MLKEM768_ChaChaPoly_BLAKE2b is used for file exchange.
 
-Both Noise implementations are covered with tests, including tests comparing them with Rust implementation from [noiseexplorer.com](https://noiseexplorer.com))
+Both Noise implementations are covered with roundtrip and tamper tests.
 
-Used primitives (by [monocypher](https://monocypher.org/manual/aead)):
-- X25519 for public key cryptography
+Used primitives:
+- X25519 ([monocypher](https://monocypher.org/manual/aead)) and ML-KEM-768 ([mlkem-native](https://github.com/pq-code-package/mlkem-native)) combined for hybrid public key cryptography
 - BLAKE2b for hashing
 - XChaCha20/Poly1305 for authenticated symmetrical encryption
 
@@ -106,6 +106,7 @@ The file transfer is split in equally sized chunks with equally sized number of 
 ### What Is Protected and What Is Not
 
 - An attacker trying to perform a man-in-the-middle (MITM) attack during device pairing process needs to correctly forge keys for a handshake to produce the same 6-digit SAS on both sides. This is without knowing in advance the keys of the other party (which are regenerated for each pairing attempt). This makes the MITM attack highly unlikely.
+- Noise handshakes combine X25519 and ML-KEM-768, so recovering the session keys requires breaking both schemes. During file exchange, both peers also authenticate themselves with ML-KEM-768 encapsulations.
 - While the host application is in pairing mode, an attacker connected to the same network as the client can determine that the device is using this application by seeing plaintext NSD traffic.
 - An attacker observing a communication between the client and the host application during file exchange can defer that the devices are using this application (by analyzing message sizes and sending patterns).
 - By the design of the protocol, an attacker observing the network during the file exchange communication is not able to determine the content of the data. Trying to tamper with the data in flight or repeating the data will result in authentication failure and terminate the transfer.
