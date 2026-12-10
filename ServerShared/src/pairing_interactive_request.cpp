@@ -4,7 +4,7 @@
 #include "server_shared/pairing_interactive_request.h"
 
 #include "common_shared/cryptography/noise/noise_xx_handshake.h"
-#include "common_shared/cryptography/primitives/x25519_functions.h"
+#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/protocol.h"
 
@@ -19,7 +19,7 @@ namespace Requests
 
 		constexpr size_t SecondMessagePreludeSize = sizeof(Protocol::RequestAnswerId);
 
-		Cryptography::X25519Keypair staticKeys = Cryptography::generateKeypair_x25519();
+		Cryptography::HybridKeypair staticKeys = Cryptography::generateKeypair_hybrid();
 		ResponderHandshakeState handshakeState = NoiseXX::initializeResponder(staticKeys);
 
 		{
@@ -113,15 +113,51 @@ namespace Requests
 			}
 
 			size_t cursor = 0;
-			NoiseXX::ProcessHandshakeMessage3Result result = NoiseXX::processHandshakeMessage3(
-				std::move(handshakeState),
+			const NoiseXX::ProcessHandshakeMessage3Result result = NoiseXX::processHandshakeMessage3(
+				handshakeState,
 				std::span<std::byte>(buffer.raw.data(), readBytes),
 				cursor
 			);
 
+			if (result.has_value())
+			{
+				reportDebugError("Did not process the third XX message correctly {}", static_cast<int>(*result));
+				return std::nullopt;
+			}
+
 			if (cursor != readBytes)
 			{
 				reportDebugError("We read unexpected number of bytes for the third XX handshake message {} {}", readBytes, cursor);
+				return std::nullopt;
+			}
+		}
+
+		{
+			assertFatalRelease(buffer.size() >= NoiseXX::Message4ExpectedSize, "Buffer size is too small to fit the fourth XX message");
+
+			size_t cursor = 0;
+			NoiseXX::AppendHandshakeMessage4Result result = NoiseXX::appendHandshakeMessage4(
+				std::move(handshakeState),
+				buffer,
+				cursor
+			);
+
+			if (std::holds_alternative<MessageWriteError>(result))
+			{
+				reportDebugError("Did not append the fourth XX message correctly {}", static_cast<int>(std::get<MessageWriteError>(result)));
+				return std::nullopt;
+			}
+
+			if (cursor != NoiseXX::Message4ExpectedSize)
+			{
+				reportDebugError("Fourth XX message had unexpected size {}", cursor);
+				return std::nullopt;
+			}
+
+			const auto sendResult = Network::send(socket, std::span<std::byte>(buffer.raw.data(), cursor));
+			if (sendResult.has_value())
+			{
+				reportDebugError("Could not send the fourth XX message: {}", *sendResult);
 				return std::nullopt;
 			}
 

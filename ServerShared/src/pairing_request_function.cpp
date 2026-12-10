@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 
+#include "common_shared/cryptography/noise/noise_xx_handshake.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/protocol.h"
 #include "common_shared/network/utils.h"
@@ -97,13 +98,55 @@ namespace TcpServer::Pairing
 		constexpr size_t BUFFER_SIZE = Protocol::MaxRequestSize;
 		std::array<std::byte, BUFFER_SIZE> buffer = {};
 		size_t readBytes = 0;
-		// we assume the first message is not fragmented, and if it is, we just skip it and let the client retry
-		if (auto result = Network::recv(socket, buffer, -1, readBytes); result.has_value())
+
+		// read the fixed-size prelude first so we can determine the expected length of the request
+		constexpr size_t MessagePreludeSize = sizeof(Protocol::NetworkProtocolVersion) + sizeof(Protocol::RequestId);
+		if (auto result = Network::recv(socket, std::span(buffer).first(MessagePreludeSize), static_cast<int>(MessagePreludeSize), readBytes); result.has_value())
+		{
+			Debug::Log::printDebug("Could not recv the first message prelude from a client: {}", *result);
+			return;
+		}
+
+		const uint16_t protocolVersion = Serialization::readUint16(buffer[0], buffer[1]);
+		if (protocolVersion != Protocol::NetworkProtocolVersion)
+		{
+			// it is assumed that the server is updated rarely while the client is updated often
+			// therefore the server doesn't need to support older client versions
+			reportDebugError("An old client version tried to connect: {}", protocolVersion);
+			RequestAnswers::sendRequestAnswer(
+				socket,
+				RequestAnswers::UnsupportedProtocolVersion{
+					.firstSupportedProtocolVersion = Protocol::NetworkProtocolVersion,
+					.lastSupportedProtocolVersion = Protocol::NetworkProtocolVersion,
+				}
+			);
+			return;
+		}
+
+		size_t expectedMessageSize = 0;
+		switch (static_cast<Protocol::RequestId>(buffer[2]))
+		{
+		case Protocol::RequestId::Pair:
+			expectedMessageSize = MessagePreludeSize + Noise::NoiseXX::Message1ExpectedSize;
+			break;
+		default:
+			reportDebugError("Unexpected request ID {}", static_cast<int>(buffer[2]));
+			return;
+		}
+
+		if (expectedMessageSize > BUFFER_SIZE)
+		{
+			reportDebugError("Unexpected first message size {}", expectedMessageSize);
+			return;
+		}
+
+		const size_t remainingBytes = expectedMessageSize - MessagePreludeSize;
+		if (auto result = Network::recv(socket, std::span(buffer).subspan(MessagePreludeSize, remainingBytes), static_cast<int>(remainingBytes), readBytes); result.has_value())
 		{
 			Debug::Log::printDebug("Could not recv the first message from a client: {}", *result);
 			return;
 		}
 
-		handlePairingRequests(socket, std::span(buffer).subspan(0, readBytes), onPairingRequestFn);
+		handlePairingRequests(socket, std::span(buffer).first(expectedMessageSize), onPairingRequestFn);
 	}
 } // namespace TcpServer::Pairing

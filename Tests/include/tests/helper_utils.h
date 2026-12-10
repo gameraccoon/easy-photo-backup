@@ -12,6 +12,9 @@
 
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
+
+void fillHybridKeypairWithRandomBytes(Cryptography::HybridKeypair& keypair);
 void hexCharToInt(const char ch, std::byte& res);
 std::vector<std::byte> hexToBytes(std::string_view inString);
 std::vector<std::byte> strToBytes(std::string_view inString);

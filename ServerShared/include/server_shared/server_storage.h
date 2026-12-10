@@ -7,8 +7,8 @@
 #include <optional>
 #include <vector>
 
-#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 #include "common_shared/storage/lmdb_environment.h"
 
 class ServerConfigStorage
@@ -20,8 +20,8 @@ public:
 		std::string clientName;
 		Cryptography::HashResult nsdIdentificationHash;
 		Cryptography::HashResult encryptedRequestIdentificationHash;
-		Cryptography::X25519PublicKey remoteStaticKey;
-		Cryptography::X25519Keypair staticKeys;
+		Cryptography::HybridPublicKey remoteStaticKey;
+		Cryptography::HybridKeypair staticKeys;
 	};
 
 	using ConnectionIdx = uint32_t;

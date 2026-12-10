@@ -33,8 +33,7 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
 	}
 };

@@ -6,16 +6,16 @@
 #include <optional>
 #include <span>
 
-#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 #include "common_shared/network/utils.h"
 
 namespace Requests
 {
 	struct PendingClientBinding
 	{
-		Cryptography::X25519Keypair staticKeys;
-		Cryptography::X25519PublicKey remoteStaticKey;
+		Cryptography::HybridKeypair staticKeys;
+		Cryptography::HybridPublicKey remoteStaticKey;
 		Cryptography::HashResult chainingKey;
 	};
 

@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 
 namespace Protocol
 {
@@ -38,8 +38,8 @@ namespace Protocol
 		SendFiles = 2,
 	};
 
-	constexpr size_t MaxRequestSize = 1024;
-	constexpr size_t MaxRequestAnswerSize = 1024;
+	constexpr size_t MaxRequestSize = 4096;
+	constexpr size_t MaxRequestAnswerSize = 4096;
 
 	constexpr uint16_t MaxServerNameSize = 32;
 
@@ -70,8 +70,8 @@ namespace Protocol
 
 		struct Pair
 		{
-			Cryptography::X25519Keypair staticKeys;
-			Cryptography::X25519PublicKey remoteStaticKey;
+			Cryptography::HybridKeypair staticKeys;
+			Cryptography::HybridPublicKey remoteStaticKey;
 			// used for generation shared secrets based on the handshake
 			// should not be stored long term, and erased as soon as possible
 			Cryptography::HashResult chainingKey;

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "tests/helper_utils.h"
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
@@ -41,8 +42,7 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
 	}
 };
@@ -74,11 +74,10 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 
 	std::string clientName = "asdf";
-	Cryptography::X25519PublicKey remoteStaticKey;
-	Cryptography::X25519Keypair staticKeys;
+	Cryptography::HybridPublicKey remoteStaticKey;
+	Cryptography::HybridKeypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
-	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(staticKeys);
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
@@ -97,8 +96,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 
 	EXPECT_EQ(result->clientName, clientName);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
-	EXPECT_EQ(result->staticKeys.publicKey, staticKeys.publicKey);
-	EXPECT_EQ(result->staticKeys.secretKey, staticKeys.secretKey);
+	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
+	EXPECT_EQ(result->staticKeys.secretKey(), staticKeys.secretKey());
 }
 
 TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_ReturnsServerWithUniqueName)
@@ -111,8 +110,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -121,11 +119,10 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
-	Cryptography::X25519PublicKey remoteStaticKey;
-	Cryptography::X25519Keypair staticKeys;
+	Cryptography::HybridPublicKey remoteStaticKey;
+	Cryptography::HybridKeypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
-	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(staticKeys);
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
@@ -145,8 +142,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 	EXPECT_EQ(result->nsdIdentificationHash, nsdIdentificationHash);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
-	EXPECT_EQ(result->staticKeys.publicKey, staticKeys.publicKey);
-	EXPECT_EQ(result->staticKeys.secretKey, staticKeys.secretKey);
+	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
+	EXPECT_EQ(result->staticKeys.secretKey(), staticKeys.secretKey());
 }
 
 TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGetIt_ReturnsServerWithUniqueName)
@@ -158,8 +155,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -167,8 +163,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf_1";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -176,8 +171,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf_1000";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -185,8 +179,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf2";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -194,8 +187,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "asdf_3";
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		configStorage->addConfirmedClientBinding(std::move(binding));
 	}
 
@@ -204,11 +196,10 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
-	Cryptography::X25519PublicKey remoteStaticKey;
-	Cryptography::X25519Keypair staticKeys;
+	Cryptography::HybridPublicKey remoteStaticKey;
+	Cryptography::HybridKeypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
-	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(staticKeys);
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
@@ -228,8 +219,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 	EXPECT_EQ(result->nsdIdentificationHash, nsdIdentificationHash);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
-	EXPECT_EQ(result->staticKeys.publicKey, staticKeys.publicKey);
-	EXPECT_EQ(result->staticKeys.secretKey, staticKeys.secretKey);
+	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
+	EXPECT_EQ(result->staticKeys.secretKey(), staticKeys.secretKey());
 }
 
 TEST_F(ServerStorageTest, Storage_RemoveExistingConfirmedBindingAndGetIt_ReturnsNone)
@@ -240,8 +231,7 @@ TEST_F(ServerStorageTest, Storage_RemoveExistingConfirmedBindingAndGetIt_Returns
 	ServerConfigStorage::ClientBinding binding;
 	binding.clientName = "asdf";
 	Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(binding.staticKeys);
 
 	const auto idx = configStorage->addConfirmedClientBinding(std::move(binding));
 	ASSERT_TRUE(idx.has_value());

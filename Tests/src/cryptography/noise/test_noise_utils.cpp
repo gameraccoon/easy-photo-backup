@@ -62,7 +62,7 @@ static void testEncryptDecryptAndHash(Noise::SymmetricState& sendingSymmetricSta
 	ASSERT_EQ(Noise::Utils::decryptAndHash(receivingSymmetricState, ciphertext, resultPlaintext), Cryptography::DecryptResult::Success);
 
 	EXPECT_EQ(resultPlaintext, plaintext);
-	EXPECT_EQ(sendingSymmetricState.handshakeHash.raw, receivingSymmetricState.handshakeHash.raw);
+	EXPECT_EQ(sendingSymmetricState.handshakeHash, receivingSymmetricState.handshakeHash);
 
 	ASSERT_EQ(sendingSymmetricState.cipherState.has_value(), receivingSymmetricState.cipherState.has_value());
 	if (sendingSymmetricState.cipherState.has_value() && receivingSymmetricState.cipherState.has_value())

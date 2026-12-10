@@ -5,8 +5,17 @@
 
 #include <algorithm>
 
+#include "common_shared/cryptography/utils/random.h"
 #include "common_shared/debug/debug_print_helpers.h"
 #include "common_shared/debug/log.h"
+
+void fillHybridKeypairWithRandomBytes(Cryptography::HybridKeypair& keypair)
+{
+	Cryptography::fillWithRandomBytes(keypair.x25519.publicKey);
+	Cryptography::fillWithRandomBytes(keypair.kem.publicKey);
+	Cryptography::fillWithRandomBytes(keypair.x25519.secretKey);
+	Cryptography::fillWithRandomBytes(keypair.kem.secretKey);
+}
 
 void hexCharToInt(const char ch, std::byte& res)
 {

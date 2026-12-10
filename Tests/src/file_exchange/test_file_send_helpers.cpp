@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "tests/assert_helper.h"
+#include "tests/helper_utils.h"
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/random.h"
@@ -58,8 +59,7 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
 	}
 };

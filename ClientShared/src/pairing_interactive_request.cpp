@@ -4,7 +4,7 @@
 #include "client_shared/pairing_interactive_request.h"
 
 #include "common_shared/cryptography/noise/noise_xx_handshake.h"
-#include "common_shared/cryptography/primitives/x25519_functions.h"
+#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/protocol.h"
 #include "common_shared/network/utils.h"
@@ -19,7 +19,7 @@ namespace Requests
 		constexpr size_t FirstMessagePreludeSize = sizeof(Protocol::NetworkProtocolVersion) + sizeof(Protocol::RequestId);
 		constexpr size_t SecondMessagePreludeSize = sizeof(Protocol::RequestAnswerId);
 
-		X25519Keypair staticKeys = Cryptography::generateKeypair_x25519();
+		HybridKeypair staticKeys = Cryptography::generateKeypair_hybrid();
 
 		InitiatorHandshakeState handshakeState = NoiseXX::initializeInitiator(staticKeys);
 
@@ -107,15 +107,15 @@ namespace Requests
 			static_assert(buffer.size() >= NoiseXX::Message3ExpectedSize, "Buffer size is too small to fit the third XX message");
 
 			size_t cursor = 0;
-			NoiseXX::AppendHandshakeMessage3Result result = NoiseXX::appendHandshakeMessage3(
-				std::move(handshakeState),
+			const NoiseXX::AppendHandshakeMessage3Result result = NoiseXX::appendHandshakeMessage3(
+				handshakeState,
 				buffer,
 				cursor
 			);
 
-			if (std::holds_alternative<MessageWriteError>(result))
+			if (result.has_value())
 			{
-				reportDebugError("Did not append the third XX message correctly {}", static_cast<int>(std::get<MessageWriteError>(result)));
+				reportDebugError("Did not append the third XX message correctly {}", static_cast<int>(*result));
 				return RequestAnswers::ErrorNoHandling{};
 			}
 
@@ -129,6 +129,36 @@ namespace Requests
 			if (sendResult.has_value())
 			{
 				reportDebugError("Could not send the third XX message: {}", *sendResult);
+				return RequestAnswers::ErrorNoHandling{};
+			}
+		}
+
+		{
+			static_assert(buffer.size() >= NoiseXX::Message4ExpectedSize, "Buffer size is too small to fit the fourth XX message");
+
+			size_t readBytes = 0;
+			if (auto result = Network::recv(socket, buffer, NoiseXX::Message4ExpectedSize, readBytes); result.has_value())
+			{
+				reportDebugError("Could not recv the fourth XX message: {}", *result);
+				return RequestAnswers::ErrorNoHandling{};
+			}
+
+			if (readBytes != NoiseXX::Message4ExpectedSize)
+			{
+				reportDebugError("Unexpected message size for the fourth XX message {}", readBytes);
+				return RequestAnswers::ErrorNoHandling{};
+			}
+
+			size_t cursor = 0;
+			NoiseXX::ProcessHandshakeMessage4Result result = NoiseXX::processHandshakeMessage4(
+				std::move(handshakeState),
+				buffer,
+				cursor
+			);
+
+			if (cursor != readBytes)
+			{
+				reportDebugError("We read unexpected number of bytes for the fourth XX handshake message {} {}", readBytes, cursor);
 				return RequestAnswers::ErrorNoHandling{};
 			}
 

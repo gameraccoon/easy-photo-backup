@@ -7,6 +7,7 @@
 #include <cstring>
 #include <string_view>
 
+#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
 #include "common_shared/serialization/serialization_helpers.h"
@@ -33,9 +34,17 @@ namespace ClientStorageInternal
 		if (!deserializer.readShortString(outBinding.serverName, "serverName")) { return false; }
 		if (!deserializer.readFixedData(outBinding.nsdIdentificationHash, "nsdIdentificationHash")) { return false; }
 		if (!deserializer.readFixedData(outBinding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return false; }
+		Cryptography::HybridPublicKey publicKey;
+		Cryptography::HybridSecretKey secretKey;
 		if (!deserializer.readFixedData(outBinding.remoteStaticKey, "remoteStaticKey")) { return false; }
-		if (!deserializer.readFixedData(outBinding.staticKeys.publicKey, "publicKey")) { return false; }
-		if (!deserializer.readFixedData(outBinding.staticKeys.secretKey, "secretKey")) { return false; }
+		if (!deserializer.readFixedData(publicKey, "publicKey")) { return false; }
+		if (!deserializer.readFixedData(secretKey, "secretKey")) { return false; }
+		Cryptography::HybridPublicKeyParts publicKeyParts = Cryptography::splitHybridPublicKey(publicKey);
+		Cryptography::HybridSecretKeyParts secretKeyParts = Cryptography::splitHybridSecretKey(secretKey);
+		outBinding.staticKeys.x25519.publicKey = std::move(publicKeyParts.x25519);
+		outBinding.staticKeys.kem.publicKey = std::move(publicKeyParts.kem);
+		outBinding.staticKeys.x25519.secretKey = std::move(secretKeyParts.x25519);
+		outBinding.staticKeys.kem.secretKey = std::move(secretKeyParts.kem);
 
 		if (deserializer.getBytesRead() != value.size()) [[unlikely]]
 		{
@@ -242,8 +251,8 @@ bool ClientConfigStorage::addConfirmedServerBinding(const ServerId& serverId, co
 		+ binding.nsdIdentificationHash.size()
 		+ binding.encryptedRequestIdentificationHash.size()
 		+ binding.remoteStaticKey.size()
-		+ binding.staticKeys.publicKey.size()
-		+ binding.staticKeys.secretKey.size()
+		+ Cryptography::HybridPublicKeySize
+		+ Cryptography::HybridSecretKeySize
 	);
 	Serialization::GenericSerializationWrapper serializer{ value };
 
@@ -251,9 +260,11 @@ bool ClientConfigStorage::addConfirmedServerBinding(const ServerId& serverId, co
 	if (!serializer.writeShortString(binding.serverName, "serverName")) { return false; }
 	if (!serializer.writeFixedData(binding.nsdIdentificationHash, "nsdIdentificationHash")) { return false; }
 	if (!serializer.writeFixedData(binding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return false; }
+	const Cryptography::HybridPublicKey publicKey = binding.staticKeys.publicKey();
+	const Cryptography::HybridSecretKey secretKey = binding.staticKeys.secretKey();
 	if (!serializer.writeFixedData(binding.remoteStaticKey, "remoteStaticKey")) { return false; }
-	if (!serializer.writeFixedData(binding.staticKeys.publicKey, "publicKey")) { return false; }
-	if (!serializer.writeFixedData(binding.staticKeys.secretKey, "secretKey")) { return false; }
+	if (!serializer.writeFixedData(publicKey, "publicKey")) { return false; }
+	if (!serializer.writeFixedData(secretKey, "secretKey")) { return false; }
 	assertFatalRelease(serializer.getBytesWritten() == value.size(), "Logical error, serialization of confirmed binding leaves not filled bytes, buffer size: {} written: {}", value.size(), serializer.getBytesWritten());
 
 	Lmdb::ReturnCode returnCode = wrapper->database.put(serverId, value);

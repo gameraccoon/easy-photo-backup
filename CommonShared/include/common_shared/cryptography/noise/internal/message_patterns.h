@@ -52,4 +52,16 @@ namespace Noise::MessagePatterns
 	// -> ss
 	[[nodiscard]] std::optional<MessageWriteError> writeMessagePattern_ss_initiator(InitiatorHandshakeState& handshakeState) noexcept;
 	[[nodiscard]] std::optional<MessageReadError> readMessagePattern_ss_responder(ResponderHandshakeState& handshakeState) noexcept;
+
+	// -> ekem (Post Quantuum Noise https://eprint.iacr.org/2022/539.pdf)
+	[[nodiscard]] std::optional<MessageWriteError> writeMessagePattern_ekem_initiator(InitiatorHandshakeState& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageReadError> readMessagePattern_ekem_responder(ResponderHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageWriteError> writeMessagePattern_ekem_responder(ResponderHandshakeState& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageReadError> readMessagePattern_ekem_initiator(InitiatorHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
+
+	// -> ekem (Post Quantuum Noise https://eprint.iacr.org/2022/539.pdf)
+	[[nodiscard]] std::optional<MessageWriteError> writeMessagePattern_skem_initiator(InitiatorHandshakeState& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageReadError> readMessagePattern_skem_responder(ResponderHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageWriteError> writeMessagePattern_skem_responder(ResponderHandshakeState& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept;
+	[[nodiscard]] std::optional<MessageReadError> readMessagePattern_skem_initiator(InitiatorHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
 } // namespace Noise::MessagePatterns

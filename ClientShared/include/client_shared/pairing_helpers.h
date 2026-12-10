@@ -6,15 +6,15 @@
 #include <string>
 #include <variant>
 
-#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 
 #include "client_shared/server_connection_info.h"
 
 struct PendingServerBinding
 {
-	Cryptography::X25519Keypair staticKeys;
-	Cryptography::X25519PublicKey remoteStaticKey;
+	Cryptography::HybridKeypair staticKeys;
+	Cryptography::HybridPublicKey remoteStaticKey;
 	Cryptography::HashResult chainingKey;
 
 	[[nodiscard]] std::string generateShortAuthentificationString() const noexcept;
