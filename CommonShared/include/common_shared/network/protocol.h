@@ -21,7 +21,8 @@ namespace Protocol
 	// 3 - changed the dirivation logic for pairing keys and tags
 	// 4 - changed hash function parameters
 	// 5 - added empty Noise payload
-	constexpr uint16_t NetworkProtocolVersion = 5;
+	// 6 - hybrid X25519 + ML-KEM-768 Noise handshakes
+	constexpr uint16_t NetworkProtocolVersion = 6;
 
 	enum class RequestId : uint8_t
 	{
