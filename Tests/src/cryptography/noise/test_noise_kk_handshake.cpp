@@ -7,7 +7,7 @@
 #include "common_shared/cryptography/noise/internal/handshake_utils.h"
 #include "common_shared/cryptography/noise/internal/message_patterns.h"
 #include "common_shared/cryptography/noise/noise_kk_handshake.h"
-#include "common_shared/cryptography/primitives/dh_functions.h"
+#include "common_shared/cryptography/primitives/x25519_functions.h"
 
 TEST(CryptographyNoiseKKHandshake, roundtripTest)
 {

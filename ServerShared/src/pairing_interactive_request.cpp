@@ -4,7 +4,7 @@
 #include "server_shared/pairing_interactive_request.h"
 
 #include "common_shared/cryptography/noise/noise_xx_handshake.h"
-#include "common_shared/cryptography/primitives/dh_functions.h"
+#include "common_shared/cryptography/primitives/x25519_functions.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/protocol.h"
 

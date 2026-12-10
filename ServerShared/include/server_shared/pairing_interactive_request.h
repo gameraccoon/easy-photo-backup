@@ -6,7 +6,7 @@
 #include <optional>
 #include <span>
 
-#include "common_shared/cryptography/types/dh_types.h"
+#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 #include "common_shared/network/utils.h"
 

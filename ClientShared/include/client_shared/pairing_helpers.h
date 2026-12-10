@@ -6,7 +6,7 @@
 #include <string>
 #include <variant>
 
-#include "common_shared/cryptography/types/dh_types.h"
+#include "common_shared/cryptography/types/x25519_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 
 #include "client_shared/server_connection_info.h"

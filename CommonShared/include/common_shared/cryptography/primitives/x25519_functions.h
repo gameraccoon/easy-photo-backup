@@ -5,7 +5,7 @@
 
 #include <optional>
 
-#include "common_shared/cryptography/types/dh_types.h"
+#include "common_shared/cryptography/types/x25519_types.h"
 
 namespace Cryptography
 {

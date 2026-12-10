@@ -70,7 +70,7 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/cryptography/noise/noise_kk_handshake.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/noise/noise_xx_handshake.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/cipher_functions.cpp
-		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/dh_functions.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/x25519_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/hash_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/kem_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/crypto_wipe.cpp
