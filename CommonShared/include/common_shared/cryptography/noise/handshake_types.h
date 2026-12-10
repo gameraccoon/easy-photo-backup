@@ -34,10 +34,10 @@ namespace Noise
 	template<HandshakeInstanceTag>
 	struct HandshakeState
 	{
-		std::optional<Keypair> ephemeralKeys; // e
-		std::optional<Keypair> staticKeys; // s
-		std::optional<PublicKey> remoteEphemeralKey; // re
-		std::optional<PublicKey> remoteStaticKey; // rs
+		std::optional<X25519Keypair> ephemeralKeys; // e
+		std::optional<X25519Keypair> staticKeys; // s
+		std::optional<X25519PublicKey> remoteEphemeralKey; // re
+		std::optional<X25519PublicKey> remoteStaticKey; // rs
 
 		SymmetricState symmetricState;
 	};

@@ -36,7 +36,7 @@ namespace Noise::MessagePatterns
 			return MessageReadError::RemoteEphemeralKeyAlreadySet;
 		}
 
-		handshakeState.remoteEphemeralKey = PublicKey{};
+		handshakeState.remoteEphemeralKey = X25519PublicKey{};
 
 		if (Utils::readDataFromBuffer(messageData, *handshakeState.remoteEphemeralKey, inOutCursor) != 0)
 		{
@@ -56,7 +56,7 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoStaticKeys;
 		}
 
-		constexpr size_t PatternWriteSize = DHLEN + CipherAuthDataSize;
+		constexpr size_t PatternWriteSize = X25519KeySize + CipherAuthDataSize;
 		if (inOutCursor > outMessageBuffer.size() || (outMessageBuffer.size() - inOutCursor) < PatternWriteSize)
 		{
 			return MessageWriteError::MessageBufferTooSmall;
@@ -88,13 +88,13 @@ namespace Noise::MessagePatterns
 			return MessageReadError::RemoteStaticKeyAlreadySet;
 		}
 
-		constexpr size_t PatternWriteSize = DHLEN + CipherAuthDataSize;
+		constexpr size_t PatternWriteSize = X25519KeySize + CipherAuthDataSize;
 		if (inOutCursor > messageData.size() || (messageData.size() - inOutCursor) < PatternWriteSize)
 		{
 			return MessageReadError::TruncatedMessage;
 		}
 
-		handshakeState.remoteStaticKey = PublicKey{};
+		handshakeState.remoteStaticKey = X25519PublicKey{};
 		if (Utils::decryptAndHash(
 				handshakeState.symmetricState,
 				std::span(
@@ -126,14 +126,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -151,14 +151,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -229,14 +229,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -253,14 +253,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -277,14 +277,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -301,14 +301,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -325,14 +325,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -349,14 +349,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -373,14 +373,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.ephemeralKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -397,14 +397,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteEphemeralKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteEphemeralKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -421,14 +421,14 @@ namespace Noise::MessagePatterns
 			return MessageWriteError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageWriteError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}
@@ -445,14 +445,14 @@ namespace Noise::MessagePatterns
 			return MessageReadError::NoRemoteStaticKey;
 		}
 
-		const std::optional<Cryptography::DhResult> dhResult = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteStaticKey);
+		const std::optional<Cryptography::X25519SharedSecret> x25519Result = Cryptography::diffieHellman_x25519(handshakeState.staticKeys->secretKey, *handshakeState.remoteStaticKey);
 
-		if (!dhResult.has_value())
+		if (!x25519Result.has_value())
 		{
 			return MessageReadError::InvalidPublicKey;
 		}
 
-		Utils::mixKey(*dhResult, handshakeState.symmetricState);
+		Utils::mixKey(*x25519Result, handshakeState.symmetricState);
 
 		return std::nullopt;
 	}

@@ -7,21 +7,21 @@
 
 namespace Cryptography
 {
-	constexpr std::size_t DHLEN = 32;
+	constexpr std::size_t X25519KeySize = 32;
 
-	using PublicKey = ByteSequence<ByteSequenceTag::PublicKey, DHLEN>;
-	using SecretKey = ByteSequence<ByteSequenceTag::SecretKey, DHLEN>;
+	using X25519PublicKey = ByteSequence<ByteSequenceTag::X25519PublicKey, X25519KeySize>;
+	using X25519SecretKey = ByteSequence<ByteSequenceTag::X25519SecretKey, X25519KeySize>;
 
-	using DhResult = ByteSequence<ByteSequenceTag::DhResult, DHLEN>;
+	using X25519SharedSecret = ByteSequence<ByteSequenceTag::X25519SharedSecret, X25519KeySize>;
 
-	struct Keypair
+	struct X25519Keypair
 	{
-		PublicKey publicKey;
-		SecretKey secretKey;
+		X25519PublicKey publicKey;
+		X25519SecretKey secretKey;
 
-		[[nodiscard]] Keypair clone() const noexcept
+		[[nodiscard]] X25519Keypair clone() const noexcept
 		{
-			return Keypair{
+			return X25519Keypair{
 				.publicKey = publicKey.clone(),
 				.secretKey = secretKey.clone(),
 			};

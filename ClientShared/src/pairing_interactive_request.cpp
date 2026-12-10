@@ -19,7 +19,7 @@ namespace Requests
 		constexpr size_t FirstMessagePreludeSize = sizeof(Protocol::NetworkProtocolVersion) + sizeof(Protocol::RequestId);
 		constexpr size_t SecondMessagePreludeSize = sizeof(Protocol::RequestAnswerId);
 
-		Keypair staticKeys = Cryptography::generateKeypair_x25519();
+		X25519Keypair staticKeys = Cryptography::generateKeypair_x25519();
 
 		InitiatorHandshakeState handshakeState = NoiseXX::initializeInitiator(staticKeys);
 

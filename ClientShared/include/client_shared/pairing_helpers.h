@@ -13,8 +13,8 @@
 
 struct PendingServerBinding
 {
-	Cryptography::Keypair staticKeys;
-	Cryptography::PublicKey remoteStaticKey;
+	Cryptography::X25519Keypair staticKeys;
+	Cryptography::X25519PublicKey remoteStaticKey;
 	Cryptography::HashResult chainingKey;
 
 	[[nodiscard]] std::string generateShortAuthentificationString() const noexcept;

@@ -9,7 +9,7 @@
 
 namespace Cryptography
 {
-	[[nodiscard]] Keypair generateKeypair_x25519() noexcept;
+	[[nodiscard]] X25519Keypair generateKeypair_x25519() noexcept;
 
-	[[nodiscard]] std::optional<DhResult> diffieHellman_x25519(const SecretKey& secretKey, const PublicKey& publicKey) noexcept;
+	[[nodiscard]] std::optional<X25519SharedSecret> diffieHellman_x25519(const X25519SecretKey& secretKey, const X25519PublicKey& publicKey) noexcept;
 }

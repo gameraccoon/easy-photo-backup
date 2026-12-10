@@ -16,9 +16,9 @@ namespace Cryptography
 	// we plan to use this data for very specific needs, and don't want to mix those needs
 	enum class ByteSequenceTag
 	{
-		PublicKey,
-		SecretKey,
-		DhResult,
+		X25519PublicKey,
+		X25519SecretKey,
+		X25519SharedSecret,
 		KemPublicKey,
 		KemSecretKey,
 		KemCiphertext,

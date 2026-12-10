@@ -14,8 +14,8 @@ TEST(CryptographyNoiseXXHandshake, roundtripTest)
 	using namespace Noise::NoiseXX;
 
 	// keys to exchange
-	Keypair initiatorStaticKeys = generateKeypair_x25519();
-	Keypair responderStaticKeys = generateKeypair_x25519();
+	X25519Keypair initiatorStaticKeys = generateKeypair_x25519();
+	X25519Keypair responderStaticKeys = generateKeypair_x25519();
 
 	// initialize both parts
 	Noise::InitiatorHandshakeState initiatorHandshakeState = initializeInitiator(initiatorStaticKeys);
@@ -48,9 +48,9 @@ TEST(CryptographyNoiseXXHandshake, roundtripTest)
 	EXPECT_EQ(std::get<HandshakeResult>(result1).remoteStaticKey.raw, responderStaticKeys.publicKey.raw);
 }
 
-static Cryptography::Keypair makeKeypair(const std::string_view secretHex, const std::string_view publicHex)
+static Cryptography::X25519Keypair makeKeypair(const std::string_view secretHex, const std::string_view publicHex)
 {
-	Cryptography::Keypair keypair;
+	Cryptography::X25519Keypair keypair;
 	const std::vector<std::byte> secret = hexToBytes(secretHex);
 	const std::vector<std::byte> publicKey = hexToBytes(publicHex);
 
@@ -65,7 +65,7 @@ static Cryptography::Keypair makeKeypair(const std::string_view secretHex, const
 	return keypair;
 }
 
-static void writeFixedEphemeral(const Cryptography::Keypair& ephemeralKeys, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor, Noise::SymmetricState& symmetricState)
+static void writeFixedEphemeral(const Cryptography::X25519Keypair& ephemeralKeys, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor, Noise::SymmetricState& symmetricState)
 {
 	ASSERT_EQ(Noise::Utils::writeDataToBuffer(ephemeralKeys.publicKey, outMessageBuffer, inOutCursor), 0);
 	Noise::Utils::mixHash(ephemeralKeys.publicKey, symmetricState);
@@ -79,19 +79,19 @@ TEST(CryptographyNoiseXXHandshake, rustReferenceTranscriptTest)
 
 	using namespace Noise::NoiseXX;
 
-	const Keypair initiatorStaticKeys = makeKeypair(
+	const X25519Keypair initiatorStaticKeys = makeKeypair(
 		"da3a44afb3048f51484f54b38a56522bbeab0e315f1dee07a4a54df4f0da7a20",
 		"170eed9741a0a1b43382cdd8f21449cf9762f9d61cbd4ae7dc9f8b17db03371b"
 	);
-	const Keypair responderStaticKeys = makeKeypair(
+	const X25519Keypair responderStaticKeys = makeKeypair(
 		"d2ec0792480dd0efe2850ce84c9d367202e0fb67fe462314c7a9f94ed3911f73",
 		"bd918676bb3c2657a264cc1047601ad931b9fb0d5ec42e688ee7b06ce077a777"
 	);
-	const Keypair initiatorEphemeralKeys = makeKeypair(
+	const X25519Keypair initiatorEphemeralKeys = makeKeypair(
 		"0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
 		"07a37cbc142093c8b755dc1b10e86cb426374ad16aa853ed0bdfc0b2b86d1c7c"
 	);
-	const Keypair responderEphemeralKeys = makeKeypair(
+	const X25519Keypair responderEphemeralKeys = makeKeypair(
 		"101112131415161718191a1b1c1d1e1f000102030405060708090a0b0c0d0e0f",
 		"a64abe376a73c085bc26d95c60a74bc17c1b389876321ac881e8d07e3e231e45"
 	);

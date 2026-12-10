@@ -70,8 +70,8 @@ namespace Protocol
 
 		struct Pair
 		{
-			Cryptography::Keypair staticKeys;
-			Cryptography::PublicKey remoteStaticKey;
+			Cryptography::X25519Keypair staticKeys;
+			Cryptography::X25519PublicKey remoteStaticKey;
 			// used for generation shared secrets based on the handshake
 			// should not be stored long term, and erased as soon as possible
 			Cryptography::HashResult chainingKey;

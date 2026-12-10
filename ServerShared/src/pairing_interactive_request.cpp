@@ -19,7 +19,7 @@ namespace Requests
 
 		constexpr size_t SecondMessagePreludeSize = sizeof(Protocol::RequestAnswerId);
 
-		Cryptography::Keypair staticKeys = Cryptography::generateKeypair_x25519();
+		Cryptography::X25519Keypair staticKeys = Cryptography::generateKeypair_x25519();
 		ResponderHandshakeState handshakeState = NoiseXX::initializeResponder(staticKeys);
 
 		{

@@ -23,7 +23,7 @@ namespace Requests
 
 		InitiatorHandshakeState handshakeState = NoiseKK::initializeInitiator(serverBinding.staticKeys, serverBinding.remoteStaticKey);
 
-		constexpr size_t BufferSize = SecondMessagePreludeSize + DHLEN + DHLEN + DHLEN + CipherAuthDataSize;
+		constexpr size_t BufferSize = SecondMessagePreludeSize + X25519KeySize + X25519KeySize + X25519KeySize + CipherAuthDataSize;
 		Cryptography::ByteSequence<Cryptography::ByteSequenceTag::TempInternalBuffer, BufferSize> buffer;
 
 		{

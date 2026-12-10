@@ -20,8 +20,8 @@ public:
 		std::string serverName;
 		Cryptography::HashResult nsdIdentificationHash;
 		Cryptography::HashResult encryptedRequestIdentificationHash;
-		Cryptography::PublicKey remoteStaticKey;
-		Cryptography::Keypair staticKeys;
+		Cryptography::X25519PublicKey remoteStaticKey;
+		Cryptography::X25519Keypair staticKeys;
 
 		// the field is ignored when adding the record
 		uint8_t serverIdx = 0;

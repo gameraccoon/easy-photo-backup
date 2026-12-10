@@ -74,8 +74,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 
 	std::string clientName = "asdf";
-	Cryptography::PublicKey remoteStaticKey;
-	Cryptography::Keypair staticKeys;
+	Cryptography::X25519PublicKey remoteStaticKey;
+	Cryptography::X25519Keypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
 	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
 	Cryptography::fillWithRandomBytes(staticKeys.secretKey);
@@ -121,8 +121,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
-	Cryptography::PublicKey remoteStaticKey;
-	Cryptography::Keypair staticKeys;
+	Cryptography::X25519PublicKey remoteStaticKey;
+	Cryptography::X25519Keypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
 	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
 	Cryptography::fillWithRandomBytes(staticKeys.secretKey);
@@ -204,8 +204,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
-	Cryptography::PublicKey remoteStaticKey;
-	Cryptography::Keypair staticKeys;
+	Cryptography::X25519PublicKey remoteStaticKey;
+	Cryptography::X25519Keypair staticKeys;
 	Cryptography::fillWithRandomBytes(remoteStaticKey);
 	Cryptography::fillWithRandomBytes(staticKeys.publicKey);
 	Cryptography::fillWithRandomBytes(staticKeys.secretKey);

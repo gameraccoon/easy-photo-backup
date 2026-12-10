@@ -16,17 +16,17 @@ namespace Noise::NoiseXX
 
 	struct HandshakeResult
 	{
-		PublicKey remoteStaticKey;
+		X25519PublicKey remoteStaticKey;
 		HashResult chainingKey;
 		// this can include more data which is omitted because this application doesn't use it
 	};
 
 	// initialization
-	[[nodiscard]] InitiatorHandshakeState initializeInitiator(const Keypair& staticKeys) noexcept;
-	[[nodiscard]] ResponderHandshakeState initializeResponder(const Keypair& staticKeys) noexcept;
+	[[nodiscard]] InitiatorHandshakeState initializeInitiator(const X25519Keypair& staticKeys) noexcept;
+	[[nodiscard]] ResponderHandshakeState initializeResponder(const X25519Keypair& staticKeys) noexcept;
 
 	// message 1
-	const size_t Message1ExpectedSize = DHLEN;
+	const size_t Message1ExpectedSize = X25519KeySize;
 	using AppendHandshakeMessage1Result = std::optional<MessageWriteError>;
 	using ProcessHandshakeMessage1Result = std::optional<MessageReadError>;
 
@@ -35,7 +35,7 @@ namespace Noise::NoiseXX
 	[[nodiscard]] ProcessHandshakeMessage1Result processHandshakeMessage1(ResponderHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
 
 	// message 2
-	const size_t Message2ExpectedSize = DHLEN + DHLEN + CipherAuthDataSize + CipherAuthDataSize;
+	const size_t Message2ExpectedSize = X25519KeySize + X25519KeySize + CipherAuthDataSize + CipherAuthDataSize;
 	using AppendHandshakeMessage2Result = std::optional<MessageWriteError>;
 	using ProcessHandshakeMessage2Result = std::optional<MessageReadError>;
 
@@ -44,7 +44,7 @@ namespace Noise::NoiseXX
 	[[nodiscard]] ProcessHandshakeMessage2Result processHandshakeMessage2(InitiatorHandshakeState& state, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept;
 
 	// message 3
-	const size_t Message3ExpectedSize = DHLEN + CipherAuthDataSize + CipherAuthDataSize;
+	const size_t Message3ExpectedSize = X25519KeySize + CipherAuthDataSize + CipherAuthDataSize;
 	using AppendHandshakeMessage3Result = std::variant<MessageWriteError, HandshakeResult>;
 	using ProcessHandshakeMessage3Result = std::variant<MessageReadError, HandshakeResult>;
 

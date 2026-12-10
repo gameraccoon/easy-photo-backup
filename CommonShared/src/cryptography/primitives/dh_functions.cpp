@@ -11,9 +11,9 @@ namespace Cryptography
 {
 	alignas(16) static const std::array<uint8_t, 32> ALL_ZEROS = {};
 
-	Keypair generateKeypair_x25519() noexcept
+	X25519Keypair generateKeypair_x25519() noexcept
 	{
-		Keypair newKeypair;
+		X25519Keypair newKeypair;
 
 		fillWithRandomBytes(newKeypair.secretKey.raw);
 
@@ -26,11 +26,11 @@ namespace Cryptography
 		return newKeypair;
 	}
 
-	std::optional<DhResult> diffieHellman_x25519(const SecretKey& secretKey, const PublicKey& publicKey) noexcept
+	std::optional<X25519SharedSecret> diffieHellman_x25519(const X25519SecretKey& secretKey, const X25519PublicKey& publicKey) noexcept
 	{
-		std::optional<DhResult> result = DhResult{};
+		std::optional<X25519SharedSecret> result = X25519SharedSecret{};
 
-		static_assert(sizeof(*result->raw.data()) == sizeof(uint8_t), "Expected dh result to be a byte array");
+		static_assert(sizeof(*result->raw.data()) == sizeof(uint8_t), "Expected x25519 result to be a byte array");
 		static_assert(sizeof(*publicKey.raw.data()) == sizeof(uint8_t), "Expected public key to be a byte array");
 		static_assert(sizeof(*secretKey.raw.data()) == sizeof(uint8_t), "Expected secret key to be a byte array");
 		// static_assert doesn't work on constexpr functions on arguments for some reason, do sizeof to have at least something

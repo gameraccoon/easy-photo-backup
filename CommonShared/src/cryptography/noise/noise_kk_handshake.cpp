@@ -8,7 +8,7 @@
 
 namespace Noise::NoiseKK
 {
-	InitiatorHandshakeState initializeInitiator(const Keypair& staticKeys, const PublicKey& remoteStaticKey) noexcept
+	InitiatorHandshakeState initializeInitiator(const X25519Keypair& staticKeys, const X25519PublicKey& remoteStaticKey) noexcept
 	{
 		InitiatorHandshakeState handshakeState;
 
@@ -23,7 +23,7 @@ namespace Noise::NoiseKK
 		return handshakeState;
 	}
 
-	ResponderHandshakeState initializeResponder(const Keypair& staticKeys, const PublicKey& remoteStaticKey) noexcept
+	ResponderHandshakeState initializeResponder(const X25519Keypair& staticKeys, const X25519PublicKey& remoteStaticKey) noexcept
 	{
 		ResponderHandshakeState handshakeState;
 
