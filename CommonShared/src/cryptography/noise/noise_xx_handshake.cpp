@@ -8,7 +8,7 @@
 
 namespace Noise::NoiseXX
 {
-	InitiatorHandshakeState initializeInitiator(const Keypair& staticKeys) noexcept
+	InitiatorHandshakeState initializeInitiator(const HybridKeypair& staticKeys) noexcept
 	{
 		InitiatorHandshakeState handshakeState;
 
@@ -20,7 +20,7 @@ namespace Noise::NoiseXX
 		return handshakeState;
 	}
 
-	ResponderHandshakeState initializeResponder(const Keypair& staticKeys) noexcept
+	ResponderHandshakeState initializeResponder(const HybridKeypair& staticKeys) noexcept
 	{
 		ResponderHandshakeState handshakeState;
 
@@ -89,6 +89,11 @@ namespace Noise::NoiseXX
 			return *err;
 		}
 
+		if (auto err = MessagePatterns::writeMessagePattern_ekem_responder(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
 		if (auto err = MessagePatterns::writeMessagePattern_s_responder(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
 		{
 			return *err;
@@ -124,6 +129,11 @@ namespace Noise::NoiseXX
 			return *err;
 		}
 
+		if (auto err = MessagePatterns::readMessagePattern_ekem_initiator(handshakeState, messageData, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
 		if (auto err = MessagePatterns::readMessagePattern_s_initiator(handshakeState, messageData, inOutCursor); err.has_value())
 		{
 			return *err;
@@ -142,7 +152,7 @@ namespace Noise::NoiseXX
 		return std::nullopt;
 	}
 
-	AppendHandshakeMessage3Result appendHandshakeMessage3(InitiatorHandshakeState&& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept
+	AppendHandshakeMessage3Result appendHandshakeMessage3(InitiatorHandshakeState& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept
 	{
 		if (outMessageBuffer.size() < inOutCursor + Message3ExpectedSize)
 		{
@@ -155,6 +165,61 @@ namespace Noise::NoiseXX
 		}
 
 		if (auto err = MessagePatterns::writeMessagePattern_se_initiator(handshakeState); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::writeMessagePattern_skem_initiator(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
+		if (Utils::appendEmptyPayloadMacAndHash(handshakeState.symmetricState, outMessageBuffer, inOutCursor) != 0)
+		{
+			return MessageWriteError::EncryptionFailed;
+		}
+
+		return std::nullopt;
+	}
+
+	ProcessHandshakeMessage3Result processHandshakeMessage3(ResponderHandshakeState& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept
+	{
+		if (messageData.size() < inOutCursor + Message3ExpectedSize)
+		{
+			return MessageReadError::TruncatedMessage;
+		}
+
+		if (auto err = MessagePatterns::readMessagePattern_s_responder(handshakeState, messageData, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::readMessagePattern_se_responder(handshakeState); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::readMessagePattern_skem_responder(handshakeState, messageData, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
+		if (Utils::consumeEmptyPayloadMacAndHash(handshakeState.symmetricState, messageData, inOutCursor) != 0)
+		{
+			return MessageReadError::DecryptionFailed;
+		}
+
+		return std::nullopt;
+	}
+
+	AppendHandshakeMessage4Result appendHandshakeMessage4(ResponderHandshakeState&& handshakeState, const std::span<std::byte> outMessageBuffer, size_t& inOutCursor) noexcept
+	{
+		if (outMessageBuffer.size() < inOutCursor + Message4ExpectedSize)
+		{
+			return MessageWriteError::MessageBufferTooSmall;
+		}
+
+		if (auto err = MessagePatterns::writeMessagePattern_skem_responder(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
 		{
 			return *err;
 		}
@@ -174,19 +239,14 @@ namespace Noise::NoiseXX
 		return result;
 	}
 
-	ProcessHandshakeMessage3Result processHandshakeMessage3(ResponderHandshakeState&& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept
+	ProcessHandshakeMessage4Result processHandshakeMessage4(InitiatorHandshakeState&& handshakeState, const std::span<const std::byte> messageData, size_t& inOutCursor) noexcept
 	{
-		if (messageData.size() < inOutCursor + Message3ExpectedSize)
+		if (messageData.size() < inOutCursor + Message4ExpectedSize)
 		{
 			return MessageReadError::TruncatedMessage;
 		}
 
-		if (auto err = MessagePatterns::readMessagePattern_s_responder(handshakeState, messageData, inOutCursor); err.has_value())
-		{
-			return *err;
-		}
-
-		if (auto err = MessagePatterns::readMessagePattern_se_responder(handshakeState); err.has_value())
+		if (auto err = MessagePatterns::readMessagePattern_skem_initiator(handshakeState, messageData, inOutCursor); err.has_value())
 		{
 			return *err;
 		}

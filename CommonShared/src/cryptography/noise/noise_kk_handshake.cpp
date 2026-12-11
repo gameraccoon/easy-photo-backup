@@ -8,13 +8,13 @@
 
 namespace Noise::NoiseKK
 {
-	InitiatorHandshakeState initializeInitiator(const Keypair& staticKeys, const PublicKey& remoteStaticKey) noexcept
+	InitiatorHandshakeState initializeInitiator(const HybridKeypair& staticKeys, const HybridPublicKey& remoteStaticKey) noexcept
 	{
 		InitiatorHandshakeState handshakeState;
 
 		handshakeState.symmetricState = Utils::initializeSymmetric(ProtocolName);
 		Utils::mixHash({}, handshakeState.symmetricState); // no prologue
-		Utils::mixHash(staticKeys.publicKey, handshakeState.symmetricState);
+		Utils::mixHash(staticKeys.publicKey(), handshakeState.symmetricState);
 		Utils::mixHash(remoteStaticKey, handshakeState.symmetricState);
 
 		handshakeState.staticKeys = staticKeys.clone();
@@ -23,14 +23,14 @@ namespace Noise::NoiseKK
 		return handshakeState;
 	}
 
-	ResponderHandshakeState initializeResponder(const Keypair& staticKeys, const PublicKey& remoteStaticKey) noexcept
+	ResponderHandshakeState initializeResponder(const HybridKeypair& staticKeys, const HybridPublicKey& remoteStaticKey) noexcept
 	{
 		ResponderHandshakeState handshakeState;
 
 		handshakeState.symmetricState = Utils::initializeSymmetric(ProtocolName);
 		Utils::mixHash({}, handshakeState.symmetricState); // no prologue
 		Utils::mixHash(remoteStaticKey, handshakeState.symmetricState);
-		Utils::mixHash(staticKeys.publicKey, handshakeState.symmetricState);
+		Utils::mixHash(staticKeys.publicKey(), handshakeState.symmetricState);
 
 		handshakeState.staticKeys = staticKeys.clone();
 		handshakeState.remoteStaticKey = remoteStaticKey.clone();
@@ -56,6 +56,11 @@ namespace Noise::NoiseKK
 		}
 
 		if (auto err = MessagePatterns::writeMessagePattern_ss_initiator(handshakeState); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::writeMessagePattern_skem_initiator(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
 		{
 			return *err;
 		}
@@ -90,6 +95,11 @@ namespace Noise::NoiseKK
 			return *err;
 		}
 
+		if (auto err = MessagePatterns::readMessagePattern_skem_responder(handshakeState, messageData, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
 		if (Utils::consumeEmptyPayloadMacAndHash(handshakeState.symmetricState, messageData, inOutCursor) != 0)
 		{
 			return MessageReadError::DecryptionFailed;
@@ -116,6 +126,16 @@ namespace Noise::NoiseKK
 		}
 
 		if (auto err = MessagePatterns::writeMessagePattern_se_responder(handshakeState); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::writeMessagePattern_ekem_responder(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::writeMessagePattern_skem_responder(handshakeState, outMessageBuffer, inOutCursor); err.has_value())
 		{
 			return *err;
 		}
@@ -148,6 +168,16 @@ namespace Noise::NoiseKK
 		}
 
 		if (auto err = MessagePatterns::readMessagePattern_se_initiator(handshakeState); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::readMessagePattern_ekem_initiator(handshakeState, messageData, inOutCursor); err.has_value())
+		{
+			return *err;
+		}
+
+		if (auto err = MessagePatterns::readMessagePattern_skem_initiator(handshakeState, messageData, inOutCursor); err.has_value())
 		{
 			return *err;
 		}

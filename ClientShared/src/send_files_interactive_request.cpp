@@ -3,6 +3,8 @@
 
 #include "client_shared/send_files_interactive_request.h"
 
+#include <algorithm>
+
 #include "common_shared/cryptography/noise/cipher_utils.h"
 #include "common_shared/cryptography/noise/noise_kk_handshake.h"
 #include "common_shared/debug/assert.h"
@@ -23,7 +25,7 @@ namespace Requests
 
 		InitiatorHandshakeState handshakeState = NoiseKK::initializeInitiator(serverBinding.staticKeys, serverBinding.remoteStaticKey);
 
-		constexpr size_t BufferSize = SecondMessagePreludeSize + DHLEN + DHLEN + DHLEN + CipherAuthDataSize;
+		constexpr size_t BufferSize = std::max(FirstMessagePreludeSize + NoiseKK::Message1ExpectedSize, SecondMessagePreludeSize + NoiseKK::Message2ExpectedSize);
 		Cryptography::ByteSequence<Cryptography::ByteSequenceTag::TempInternalBuffer, BufferSize> buffer;
 
 		{

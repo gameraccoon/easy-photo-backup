@@ -7,3 +7,6 @@
 [submodule "CommonShared/deps/lmdb"]
 	path = CommonShared/deps/lmdb
 	url = git@github.com:LMDB/lmdb.git
+[submodule "CommonShared/deps/mlkem-native"]
+	path = CommonShared/deps/mlkem-native
+	url = git@github.com:pq-code-package/mlkem-native.git

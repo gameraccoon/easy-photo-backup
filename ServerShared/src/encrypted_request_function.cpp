@@ -7,6 +7,7 @@
 #include <cstring>
 #include <format>
 
+#include "common_shared/cryptography/noise/noise_kk_handshake.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/network/protocol.h"
 #include "common_shared/network/utils.h"
@@ -100,8 +101,13 @@ namespace TcpServer::Encrypted
 		constexpr size_t BUFFER_SIZE = Protocol::MaxRequestSize;
 		std::array<std::byte, BUFFER_SIZE> buffer = {};
 		size_t readBytes = 0;
-		// we assume the first message is not fragmented, and if it is, we just skip it and let the client retry
-		if (auto result = Network::recv(socket, buffer, -1, readBytes); result.has_value())
+
+		// the first message consists of the identification tag followed by the first KK handshake message
+		constexpr size_t MessagePreludeSize = sizeof(uint64_t);
+		constexpr size_t ExpectedMessageSize = MessagePreludeSize + Noise::NoiseKK::Message1ExpectedSize;
+		static_assert(ExpectedMessageSize <= BUFFER_SIZE, "Buffer size is too small to fit the first encrypted request message");
+
+		if (auto result = Network::recv(socket, std::span(buffer).first(ExpectedMessageSize), static_cast<int>(ExpectedMessageSize), readBytes); result.has_value())
 		{
 			Debug::Log::printDebug("Could not recv the first message from a client: {}", *result);
 			return;
@@ -109,7 +115,7 @@ namespace TcpServer::Encrypted
 
 		handleEncryptedRequests(
 			socket,
-			std::span(buffer).subspan(0, readBytes),
+			std::span(buffer).first(ExpectedMessageSize),
 			targetDir,
 			configStorage,
 			identificationTags,

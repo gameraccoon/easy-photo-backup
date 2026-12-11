@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "tests/helper_utils.h"
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/random.h"
@@ -35,8 +36,7 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
 	}
 };
@@ -71,8 +71,7 @@ TEST_F(ClientConfigStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBin
 	Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(binding.staticKeys);
 
 	ASSERT_TRUE(storage->addConfirmedServerBinding(id, binding));
 
@@ -86,8 +85,8 @@ TEST_F(ClientConfigStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBin
 	EXPECT_EQ(result->nsdIdentificationHash, binding.nsdIdentificationHash);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, binding.encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, binding.remoteStaticKey);
-	EXPECT_EQ(result->staticKeys.publicKey, binding.staticKeys.publicKey);
-	EXPECT_EQ(result->staticKeys.secretKey, binding.staticKeys.secretKey);
+	EXPECT_EQ(result->staticKeys.publicKey(), binding.staticKeys.publicKey());
+	EXPECT_EQ(result->staticKeys.secretKey(), binding.staticKeys.secretKey());
 }
 
 TEST_F(ClientConfigStorageTest, Storage_RemoveExistingConfirmedBindingAndGetIt_ReturnsNone)
@@ -103,8 +102,7 @@ TEST_F(ClientConfigStorageTest, Storage_RemoveExistingConfirmedBindingAndGetIt_R
 	Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-	Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+	fillHybridKeypairWithRandomBytes(binding.staticKeys);
 
 	ASSERT_TRUE(storage->addConfirmedServerBinding(id, binding));
 

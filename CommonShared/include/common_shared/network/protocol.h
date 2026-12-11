@@ -7,8 +7,8 @@
 #include <string_view>
 #include <vector>
 
-#include "common_shared/cryptography/types/dh_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 
 namespace Protocol
 {
@@ -21,7 +21,8 @@ namespace Protocol
 	// 3 - changed the dirivation logic for pairing keys and tags
 	// 4 - changed hash function parameters
 	// 5 - added empty Noise payload
-	constexpr uint16_t NetworkProtocolVersion = 5;
+	// 6 - hybrid X25519 + ML-KEM-768 Noise handshakes
+	constexpr uint16_t NetworkProtocolVersion = 6;
 
 	enum class RequestId : uint8_t
 	{
@@ -38,8 +39,8 @@ namespace Protocol
 		SendFiles = 2,
 	};
 
-	constexpr size_t MaxRequestSize = 1024;
-	constexpr size_t MaxRequestAnswerSize = 1024;
+	constexpr size_t MaxRequestSize = 4096;
+	constexpr size_t MaxRequestAnswerSize = 4096;
 
 	constexpr uint16_t MaxServerNameSize = 32;
 
@@ -70,8 +71,8 @@ namespace Protocol
 
 		struct Pair
 		{
-			Cryptography::Keypair staticKeys;
-			Cryptography::PublicKey remoteStaticKey;
+			Cryptography::HybridKeypair staticKeys;
+			Cryptography::HybridPublicKey remoteStaticKey;
 			// used for generation shared secrets based on the handshake
 			// should not be stored long term, and erased as soon as possible
 			Cryptography::HashResult chainingKey;

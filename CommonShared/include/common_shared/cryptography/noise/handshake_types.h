@@ -6,8 +6,8 @@
 #include <optional>
 
 #include "common_shared/cryptography/noise/cipher_types.h"
-#include "common_shared/cryptography/types/dh_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 
 namespace Noise
 {
@@ -34,10 +34,10 @@ namespace Noise
 	template<HandshakeInstanceTag>
 	struct HandshakeState
 	{
-		std::optional<Keypair> ephemeralKeys; // e
-		std::optional<Keypair> staticKeys; // s
-		std::optional<PublicKey> remoteEphemeralKey; // re
-		std::optional<PublicKey> remoteStaticKey; // rs
+		std::optional<HybridKeypair> ephemeralKeys; // e
+		std::optional<HybridKeypair> staticKeys; // s
+		std::optional<HybridPublicKey> remoteEphemeralKey; // re
+		std::optional<HybridPublicKey> remoteStaticKey; // rs
 
 		SymmetricState symmetricState;
 	};
@@ -55,6 +55,7 @@ namespace Noise
 		NoRemoteEphemeralKey,
 		EncryptionFailed,
 		InvalidPublicKey,
+		KemEncapsulationFailed,
 	};
 
 	enum class MessageReadError
@@ -68,5 +69,6 @@ namespace Noise
 		NoRemoteEphemeralKey,
 		DecryptionFailed,
 		InvalidPublicKey,
+		KemDecapsulationFailed,
 	};
 } // namespace Noise

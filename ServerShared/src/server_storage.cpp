@@ -7,6 +7,7 @@
 #include <cmath>
 #include <string_view>
 
+#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/cryptography/utils/random.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
@@ -199,17 +200,19 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 		+ binding.nsdIdentificationHash.size()
 		+ binding.encryptedRequestIdentificationHash.size()
 		+ binding.remoteStaticKey.size()
-		+ binding.staticKeys.publicKey.size()
-		+ binding.staticKeys.secretKey.size()
+		+ Cryptography::HybridPublicKeySize
+		+ Cryptography::HybridSecretKeySize
 	);
 	Serialization::GenericSerializationWrapper serializer{ value };
 
 	if (!serializer.writeShortString(resolvedClientName, "clientName")) { return std::nullopt; }
 	if (!serializer.writeFixedData(binding.nsdIdentificationHash, "nsdIdentificationHash")) { return std::nullopt; }
 	if (!serializer.writeFixedData(binding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return std::nullopt; }
+	const Cryptography::HybridPublicKey publicKey = binding.staticKeys.publicKey();
+	const Cryptography::HybridSecretKey secretKey = binding.staticKeys.secretKey();
 	if (!serializer.writeFixedData(binding.remoteStaticKey, "remoteStaticKey")) { return std::nullopt; }
-	if (!serializer.writeFixedData(binding.staticKeys.publicKey, "publicKey")) { return std::nullopt; }
-	if (!serializer.writeFixedData(binding.staticKeys.secretKey, "secretKey")) { return std::nullopt; }
+	if (!serializer.writeFixedData(publicKey, "publicKey")) { return std::nullopt; }
+	if (!serializer.writeFixedData(secretKey, "secretKey")) { return std::nullopt; }
 	assertFatalRelease(serializer.getBytesWritten() == value.size(), "Logical error, serialization of confirmed binding leaves not filled bytes, buffer size: {} written: {}", value.size(), serializer.getBytesWritten());
 
 	std::array<std::byte, 4> key;
@@ -292,9 +295,17 @@ std::optional<ServerConfigStorage::ClientBinding> ServerConfigStorage::getConfir
 	if (!deserializer.readShortString(result.clientName, "clientName")) { return std::nullopt; }
 	if (!deserializer.readFixedData(result.nsdIdentificationHash, "nsdIdentificationHash")) { return std::nullopt; }
 	if (!deserializer.readFixedData(result.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return std::nullopt; }
+	Cryptography::HybridPublicKey publicKey;
+	Cryptography::HybridSecretKey secretKey;
 	if (!deserializer.readFixedData(result.remoteStaticKey, "remoteStaticKey")) { return std::nullopt; }
-	if (!deserializer.readFixedData(result.staticKeys.publicKey, "publicKey")) { return std::nullopt; }
-	if (!deserializer.readFixedData(result.staticKeys.secretKey, "secretKey")) { return std::nullopt; }
+	if (!deserializer.readFixedData(publicKey, "publicKey")) { return std::nullopt; }
+	if (!deserializer.readFixedData(secretKey, "secretKey")) { return std::nullopt; }
+	Cryptography::HybridPublicKeyParts publicKeyParts = Cryptography::splitHybridPublicKey(publicKey);
+	Cryptography::HybridSecretKeyParts secretKeyParts = Cryptography::splitHybridSecretKey(secretKey);
+	result.staticKeys.x25519.publicKey = std::move(publicKeyParts.x25519);
+	result.staticKeys.kem.publicKey = std::move(publicKeyParts.kem);
+	result.staticKeys.x25519.secretKey = std::move(secretKeyParts.x25519);
+	result.staticKeys.kem.secretKey = std::move(secretKeyParts.kem);
 
 	if (deserializer.getBytesRead() != value.size())
 	{

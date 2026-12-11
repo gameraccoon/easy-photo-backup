@@ -16,6 +16,7 @@
 #include "tests/random_helpers.h"
 #include <gtest/gtest.h>
 
+#include "common_shared/cryptography/noise/noise_kk_handshake.h"
 #include "common_shared/cryptography/utils/identification_tags.h"
 #include "common_shared/cryptography/utils/random.h"
 #include "common_shared/network/protocol.h"
@@ -110,6 +111,13 @@ protected:
 		return std::vector<std::byte>(buffer.begin(), buffer.end());
 	}
 
+	static std::vector<std::byte> serializeTagWithInvalidHandshake(const uint64_t tag)
+	{
+		std::vector<std::byte> message = serializeTag(tag);
+		message.resize(message.size() + Noise::NoiseKK::Message1ExpectedSize, std::byte{ 0 });
+		return message;
+	}
+
 	static uint64_t addSingleTag(Cryptography::IdentificationTagMap& tagMap, const Cryptography::HashResult& hash, const uint32_t period)
 	{
 		const std::array<uint32_t, 1> consumedIndexes{};
@@ -124,8 +132,7 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.publicKey);
-		Cryptography::fillWithRandomBytes(binding.staticKeys.secretKey);
+		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
 	}
 };
@@ -286,7 +293,7 @@ TEST_F(TcpServerHandlersTest, ValidPairRequest_PairingHandleClient_InvokesCallba
 	const Protocol::RequestAnswers::Pair& pairAnswer = std::get<Protocol::RequestAnswers::Pair>(*clientAnswer);
 
 	ASSERT_TRUE(receivedBinding.has_value());
-	EXPECT_EQ(receivedBinding->remoteStaticKey, pairAnswer.staticKeys.publicKey);
+	EXPECT_EQ(receivedBinding->remoteStaticKey, pairAnswer.staticKeys.publicKey());
 	EXPECT_EQ(receivedBinding->chainingKey, pairAnswer.chainingKey);
 }
 
@@ -360,7 +367,7 @@ TEST_F(TcpServerHandlersTest, UnknownTag_EncryptedHandleClient_DoesNotConsumeKno
 
 	Cryptography::HashResult unknownHash;
 	Cryptography::fillWithRandomBytes(unknownHash);
-	mockRecvOnce(serializeTag(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(unknownHash, 5, 0)));
+	mockRecvOnce(serializeTagWithInvalidHandshake(Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(unknownHash, 5, 0)));
 
 	bool sent = false;
 	Network::gSendTestMock = [&sent](Network::RawSocket /*socket*/, const char* /*buffer*/, int dataSize, int /*flags*/) -> int {
@@ -387,7 +394,7 @@ TEST_F(TcpServerHandlersTest, KnownTagWithoutClientBinding_EncryptedHandleClient
 	Cryptography::fillWithRandomBytes(hash);
 	const uint64_t tag = addSingleTag(tags, hash, 5);
 
-	mockRecvOnce(serializeTag(tag));
+	mockRecvOnce(serializeTagWithInvalidHandshake(tag));
 
 	bool sent = false;
 	Network::gSendTestMock = [&sent](Network::RawSocket /*socket*/, const char* /*buffer*/, int dataSize, int /*flags*/) -> int {
@@ -443,7 +450,7 @@ TEST_F(TcpServerHandlersTest, KnownTagWithClientBinding_EncryptedHandleClient_Co
 	Cryptography::fillWithRandomBytes(hash);
 	const uint64_t tag = addSingleTag(tags, hash, 5);
 
-	mockRecvOnce(serializeTag(tag));
+	mockRecvOnce(serializeTagWithInvalidHandshake(tag));
 
 	bool sent = false;
 	Network::gSendTestMock = [&sent](Network::RawSocket /*socket*/, const char* /*buffer*/, int dataSize, int /*flags*/) -> int {

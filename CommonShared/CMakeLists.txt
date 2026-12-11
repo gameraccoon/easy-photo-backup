@@ -22,6 +22,27 @@ target_sources(LMDB PRIVATE
 	${LMDB_ROOT}/liblmdb/midl.c
 )
 
+# set mlkem-native into a separate library so it doesn't use the same compiler flags
+set(MLKEM_NATIVE_ROOT ${COMMON_SHARED_ROOT}/deps/mlkem-native)
+set(MLKEM_NATIVE_SRC ${MLKEM_NATIVE_ROOT}/mlkem)
+add_library(MLKemNative STATIC)
+target_sources(MLKemNative PRIVATE ${MLKEM_NATIVE_SRC}/mlkem_native.c)
+target_include_directories(MLKemNative PUBLIC ${MLKEM_NATIVE_SRC})
+set_target_properties(MLKemNative PROPERTIES
+	C_STANDARD 99
+	C_STANDARD_REQUIRED ON
+)
+target_compile_definitions(MLKemNative
+	PUBLIC
+		MLK_CONFIG_PARAMETER_SET=768
+		MLK_CONFIG_NAMESPACE_PREFIX=EasyPhotoBackupMlKem768
+	PRIVATE
+		# mlkem-native expects the application to provide a global randombytes() symbol,
+		# we rename the hook so it binds to our namespaced implementation and cannot collide
+		# with another randombytes() while linking
+		randombytes=EasyPhotoBackupMlKem768_randombytes
+)
+
 add_library(CommonShared STATIC)
 
 if(MSVC)
@@ -35,6 +56,7 @@ target_include_directories(CommonShared
 		${COMMON_SHARED_INCLUDE_BASE_DIR}
 		${MONOCYPHER_ROOT}/src
 		${LMDB_ROOT}
+		${MLKEM_NATIVE_SRC}
 
 	PUBLIC
 		${COMMON_SHARED_ROOT}/deps/zstring_view/include
@@ -48,8 +70,10 @@ target_sources(CommonShared
 		${COMMON_SHARED_SRC_DIR}/cryptography/noise/noise_kk_handshake.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/noise/noise_xx_handshake.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/cipher_functions.cpp
-		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/dh_functions.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/x25519_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/hash_functions.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/hybrid_kem_functions.cpp
+		${COMMON_SHARED_SRC_DIR}/cryptography/primitives/kem_functions.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/crypto_wipe.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/erasable_data.cpp
 		${COMMON_SHARED_SRC_DIR}/cryptography/utils/identification_tags.cpp
@@ -90,6 +114,7 @@ target_link_libraries(CommonShared
 	PRIVATE
 		Monocypher
 		LMDB
+		MLKemNative
 		${PLATFORM_LIBRARIES}
 
 )

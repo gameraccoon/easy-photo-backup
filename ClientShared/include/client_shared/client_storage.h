@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "common_shared/cryptography/types/dh_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
+#include "common_shared/cryptography/types/hybrid_kem_types.h"
 #include "common_shared/storage/lmdb_environment.h"
 
 class ClientConfigStorage
@@ -20,8 +20,8 @@ public:
 		std::string serverName;
 		Cryptography::HashResult nsdIdentificationHash;
 		Cryptography::HashResult encryptedRequestIdentificationHash;
-		Cryptography::PublicKey remoteStaticKey;
-		Cryptography::Keypair staticKeys;
+		Cryptography::HybridPublicKey remoteStaticKey;
+		Cryptography::HybridKeypair staticKeys;
 
 		// the field is ignored when adding the record
 		uint8_t serverIdx = 0;
