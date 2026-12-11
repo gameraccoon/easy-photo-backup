@@ -48,7 +48,7 @@ namespace Files
 				}
 			}
 		}
-		catch(...)
+		catch (...)
 		{
 			return false;
 		}
