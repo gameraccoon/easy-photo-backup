@@ -17,6 +17,11 @@ namespace Files
 			return false;
 		}
 
+		if (path.has_root_name() || path.has_root_directory())
+		{
+			return false;
+		}
+
 		// make sure the path doesn't contain /./ and /../ parts in the middle
 		if (path.lexically_normal() != path)
 		{

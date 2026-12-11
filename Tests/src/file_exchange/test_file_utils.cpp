@@ -35,3 +35,22 @@ TEST(FileUtils, isFileAcceptable_test)
 	EXPECT_FALSE(Files::isFilePathAcceptable("C:"));
 #endif
 }
+
+TEST(FileUtils, PathWithPlatformSpecificRootSyntax_CheckingFilePath_HandledPerPlatformRules)
+{
+#if defined(_WIN32) || defined(_WIN64)
+	EXPECT_TRUE(Files::isFilePathAcceptable("dir\\separated_by_backslash"));
+	EXPECT_FALSE(Files::isFilePathAcceptable("\\file_with_root_directory.txt"));
+	EXPECT_FALSE(Files::isFilePathAcceptable("file:with:colons.txt"));
+	EXPECT_FALSE(Files::isFilePathAcceptable("C:file_with_drive_relative_path.txt"));
+	EXPECT_FALSE(Files::isFilePathAcceptable("C:dir/file.txt"));
+	EXPECT_FALSE(Files::isFilePathAcceptable("C:dir\\file.txt"));
+#else
+	EXPECT_TRUE(Files::isFilePathAcceptable("file\\with_backslash_in_name"));
+	EXPECT_TRUE(Files::isFilePathAcceptable("\\file_with_backslash_in_name.txt"));
+	EXPECT_TRUE(Files::isFilePathAcceptable("file:with:colons.txt"));
+	EXPECT_TRUE(Files::isFilePathAcceptable("C:file_with_colons"));
+	EXPECT_TRUE(Files::isFilePathAcceptable("C:dir/file.txt"));
+	EXPECT_TRUE(Files::isFilePathAcceptable("C:dir\\file.txt"));
+#endif
+}
