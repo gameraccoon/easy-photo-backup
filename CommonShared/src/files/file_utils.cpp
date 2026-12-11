@@ -7,41 +7,52 @@ namespace Files
 {
 	bool isFilePathAcceptable(const std::filesystem::path& path) noexcept
 	{
-		if (path.empty())
+		try
 		{
-			return false;
-		}
-
-		if (path.is_absolute())
-		{
-			return false;
-		}
-
-		if (path.has_root_name() || path.has_root_directory())
-		{
-			return false;
-		}
-
-		// make sure the path doesn't contain /./ and /../ parts in the middle
-		if (path.lexically_normal() != path)
-		{
-			return false;
-		}
-
-		// check that the path doesn't start with ..
-		std::filesystem::path parent = path;
-		size_t depth = 0;
-		while (parent.has_parent_path())
-		{
-			parent = parent.parent_path();
-
-			++depth;
-			// arbitrary huge number to avoid infinite loop on some paths on Windows
-			if (depth > 1024)
+			if (path.empty() || path.is_absolute() || path.has_root_name() || path.has_root_directory())
 			{
 				return false;
 			}
+
+			std::string segmentStr;
+			for (const auto& part : path)
+			{
+				segmentStr = part.string();
+				if (segmentStr.empty() || segmentStr == "." || segmentStr == "..")
+				{
+					return false;
+				}
+
+#ifdef _WIN32
+				// ending a folder or file name with a space may confuse Windows, but is allowed on other platforms,
+				// and who am I to prohibit people doing weird things if they want to (as long as it doesn't break anything)
+				if (segmentStr.back() == ' ')
+				{
+					return false;
+				}
+#endif // _WIN32
+
+				for (unsigned char c : segmentStr)
+				{
+					// check for disallowed ASCII symbols 0 to 19 and 127
+					if (c < 0x20 || c == 0x7F)
+					{
+						return false;
+					}
+#ifdef _WIN32
+					if (c == ':')
+					{
+						return false;
+					}
+#endif // _WIN32
+				}
+			}
 		}
-		return parent != "..";
+		catch(...)
+		{
+			return false;
+		}
+
+		return true;
 	}
 } // namespace Files
