@@ -128,7 +128,7 @@ namespace Network
 	std::optional<NetworkAddress> NetworkAddress::fromString(std::string address)
 	{
 		std::optional<NetworkAddress> result;
-		if (auto it = std::find(address.begin(), address.end(), ':'); it != address.end())
+		if (auto it = std::find(address.begin(), address.end(), ':'); it != address.end() && it + 1 != address.end())
 		{
 			std::optional<int> port = parseInt(&*(it + 1));
 
