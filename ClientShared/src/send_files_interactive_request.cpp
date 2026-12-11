@@ -144,7 +144,7 @@ namespace Requests
 			return RequestAnswers::ErrorNoHandling{};
 		}
 
-		std::array<std::byte, 3 + Cryptography::DHLEN> buffer;
+		std::array<std::byte, 3 + Cryptography::CipherAuthDataSize> buffer;
 		Serialization::writeUint16(buffer[0], buffer[1], Protocol::NetworkProtocolVersion);
 		buffer[2] = static_cast<std::byte>(Protocol::RequestId::SendFiles);
 		auto sendResult = Network::sendEncrypted(socket, buffer, 3, sendingCipherState);
