@@ -4,8 +4,8 @@
 
 #include <jni.h>
 
-#include "common_shared/requests/pairing_utils.h"
 #include "common_shared/cryptography/utils/identification_tags.h"
+#include "common_shared/requests/pairing_utils.h"
 
 #include "client_shared/client_storage.h"
 #include "client_shared/file_send_helpers.h"
@@ -548,10 +548,11 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 	jlong serverInfoHandle,
 	jobjectArray folderPathsJArr,
 	jstring commonRootPathJStr
-) {
-	ClientConfigStorageNative *clientConfigStorage = reinterpret_cast<ClientConfigStorageNative *>(clientConfigStorageHandle);
-	ClientSentFilesStorageNative *clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative *>(clientSentFilesStorageHandle);
-	ServerConnectionInfoNative *info = reinterpret_cast<ServerConnectionInfoNative *>(serverInfoHandle);
+)
+{
+	ClientConfigStorageNative* clientConfigStorage = reinterpret_cast<ClientConfigStorageNative*>(clientConfigStorageHandle);
+	ClientSentFilesStorageNative* clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative*>(clientSentFilesStorageHandle);
+	ServerConnectionInfoNative* info = reinterpret_cast<ServerConnectionInfoNative*>(serverInfoHandle);
 
 	std::vector<std::string> folderPaths;
 	if (folderPathsJArr != nullptr)
@@ -561,11 +562,12 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 		for (jint i = 0; i < length; ++i)
 		{
 			auto elementJStr = static_cast<jstring>(env->GetObjectArrayElement(folderPathsJArr, i));
-			if (elementJStr == nullptr) {
+			if (elementJStr == nullptr)
+			{
 				continue;
 			}
 
-			const char *folderPathChar = env->GetStringUTFChars(elementJStr, nullptr);
+			const char* folderPathChar = env->GetStringUTFChars(elementJStr, nullptr);
 			if (folderPathChar != nullptr)
 			{
 				folderPaths.emplace_back(folderPathChar);
@@ -575,7 +577,7 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 		}
 	}
 
-	const char *commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
+	const char* commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
 	std::string commonRootPath(commonRootPathChar);
 	env->ReleaseStringUTFChars(commonRootPathJStr, commonRootPathChar);
 
@@ -590,7 +592,7 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 
 	std::vector<std::filesystem::path> files;
 
-	for (const std::string &folderPath: folderPaths)
+	for (const std::string& folderPath : folderPaths)
 	{
 		FileSendHelpers::collectFilesFromDirectory(folderPath, commonRootPath, files);
 	}
@@ -605,7 +607,8 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 		commonRootPath
 	);
 
-	if (result.has_value()) {
+	if (result.has_value())
+	{
 		return env->NewStringUTF(result->c_str());
 	}
 
