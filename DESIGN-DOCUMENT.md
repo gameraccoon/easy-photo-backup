@@ -88,6 +88,64 @@ These are all the ways it communicates over the network:
 
 ### Encryption
 
+Noise_XX_25519+MLKEM768_ChaChaPoly_BLAKE2b is used for exchanging pairing information.
 
+Noise_KK_25519+MLKEM768_ChaChaPoly_BLAKE2b is used for file exchange.
+
+Primitives from [monocypher](https://monocypher.org/manual/aead) and [mlkem-native](https://github.com/pq-code-package/mlkem-native) libraries are used to implement these hybrid X25519 + MLKEM768 Noise protocols.
+
+X25519 (monocypher) and ML-KEM-768 (mlkem-native) combined for hybrid public key cryptography
+BLAKE2b (monocypher) for hashing
+XChaCha20/Poly1305 (monocypher) for authenticated symmetrical encryption
+
+#### Important security aspects (general)
+
+1. End-to-end encryption: there should be measures put in place to not allow any non-trusted device to see any unencrypted data or perform man-in-the-middle (MITM) attack on the connection
+2. Forward secrecy: collecting network data and then breaking into someone's PC should not allow to decrypt the old data
+3. Identity hiding and avoiding fingerprinting: for a device that can observe the network it should be difficult to identify the Client or Host devices reliably
+4. DoS protection: it should be difficult-to-impossible to draw the Host or Client devices unresponsive (whether the apps itself, or the devices)
+5. Reducing attack surfaces: breaking into one device should not result in disclosing any information than necessary
+   - For example, Client device should not be able to probe the filesystem of the Host device beyond the download folder, or Host device can not request Client device to re-send previously sent files without human involvement
+
+#### Noise protocols implementation
+
+The implemented Noise protocols are basically normal [Noise](https://noiseprotocol.org/noise.html#interactive-handshake-patterns-fundamental) and [PQNoise](https://eprint.iacr.org/2022/539.pdf) running at the same time, with combining their handshake hashes and chaining keys.
+
+This is to achieve post-quantum encryption (or post-AI, how it is called today), but not lose security properties of X25519. This however makes the handshakes really heavy (good thing we don't do them often).
+
+This is how it looks, note that `e` and `s` in the hybrid version includes both X25519 and MLKEM768 public keys.
+
+| Noise_XX | Noise_pqXX | resulting Noise_XX | notes |
+| --- | --- | --- | --- |
+| -> e | -> e | -> e | |
+| <- e, ee, s, es | <- ekem, s | <- e, ee, ekem, s, es | ML-KEM-768 public keys sent twice here, to not introduce new sequence token and keep it simpler to review |
+| -> s, se | -> skem, s | -> s, se, skem | the order of `skem` and `s` (and `ekem` and `e` below) doesn't matter for the ML-KEM implementation |
+| | <- skem | <- skem | this message only exists for the ML-KEM support |
+
+| Noise_KK | Noise_pqKK | resulting Noise_KK |
+| --- | --- | --- |
+| -> s | -> s | -> s |
+| <- s | <- s | <- s |
+| ... | ... | ... |
+| -> e, es, ss | skem, e | -> e, es, ss, skem |
+| <- e, ee, se | ekem, skem | <- e, ee, se, ekem, skem |
+
+#### Alternatives considered
+
+* [TLS](https://en.wikipedia.org/wiki/Transport_Layer_Security)
+  * From other protocols only TLS was considered as an alternative because of the security properties it provides.
+  * It was very difficult to find a library that can be built for all the platforms without issues, and would not require setting up full certificates
+  * Even though the TLS implementation would be mostly implemented on a library side, it may be difficult to set up right (e.g. to not accidentally support some old version of some protocols)
+* Things like OpenPGP and similar weren't considered, as they don't provide forward secrecy or identity hiding
 
 ### Data storage
+
+[LMDB](https://en.wikipedia.org/wiki/Lightning_Memory-Mapped_Database) is used for persistent data storage. The data storage leaves unencrypted on PC, and unencrypted inside internal app storage on Android.
+
+#### Alternatives considered
+
+* [SQLite](https://en.wikipedia.org/wiki/SQLite)
+  * It was a tough choice between LMDB and SQLite as both are crash-resilient (don't corrupt data when crashing), and provide very good speed on benchmarks
+  * Was not chosen mainly because the stored data was planned to be very simple, so a non-SQL database sounded like a simpler (and hopefully more efficient) solution
+* Custom file formats
+  * The Rust version and the first C++ versions had some custom data formats, but those were thrown away as they were not crash-resilient and they did not provide any benefits compared to LMDB
