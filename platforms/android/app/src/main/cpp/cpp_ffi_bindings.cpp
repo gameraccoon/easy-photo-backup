@@ -595,6 +595,8 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 		FileSendHelpers::collectFilesFromDirectory(folderPath, commonRootPath, files);
 	}
 
+	clientSentFilesStorage->storage.filterOutSentFiles(serverBinding->serverIdx, files);
+
 	std::optional<std::string> result = FileSendHelpers::sendFiles(
 		*serverBinding,
 		clientSentFilesStorage->storage,

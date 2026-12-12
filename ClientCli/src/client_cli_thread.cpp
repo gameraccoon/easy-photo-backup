@@ -257,6 +257,7 @@ namespace ClientCli
 
 					std::vector<std::filesystem::path> files;
 					FileSendHelpers::collectFilesFromDirectory(filesDirectory, filesDirectory, files);
+					clientSentFilesStorage->filterOutSentFiles(serverBinding->serverIdx, files);
 
 					if (auto error = FileSendHelpers::sendFiles(*serverBinding, *clientSentFilesStorage, connectionInfo, std::move(files), filesDirectory); error.has_value())
 					{

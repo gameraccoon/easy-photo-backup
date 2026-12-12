@@ -119,9 +119,6 @@ TEST_F(FileSendHelpersTest, EmptyDirectory_SendDirectory_ReturnsNoError)
 	ServerConnectionInfo serverInfo;
 	Cryptography::fillWithRandomBytes(serverInfo.serverId);
 
-	const std::filesystem::path folder = root / "empty";
-	std::filesystem::create_directories(folder);
-
 	const std::optional<std::string> result = FileSendHelpers::sendFiles(makeRandomBinding("server"), *sentFilesStorage, serverInfo, {}, root);
 
 	EXPECT_FALSE(result.has_value());
