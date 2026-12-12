@@ -199,13 +199,11 @@ TEST_F(RequestsTest, PairConfirmAndExchangeFiles_FilesExchanged)
 		const auto serverBinding = storageConfig->getConfirmedServerBinding(serverId);
 		ASSERT_TRUE(serverBinding.has_value());
 		auto storageSentFiles = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
-		std::vector<std::filesystem::path> files = FileSendHelpers::collectFilesFromDirectory(folderToSend);
-		for (std::filesystem::path& file : files)
-		{
-			file = file.lexically_relative(folderToSend);
-		}
+		std::vector<std::filesystem::path> files;
+		FileSendHelpers::collectFilesFromDirectory(folderToSend, folderToSend, files);
+		storageSentFiles->filterOutSentFiles(serverBinding->serverIdx, files);
 		std::vector<uint64_t> previouslySentBytes;
-		storageSentFiles->filterOutSentFiles(serverBinding->serverIdx, files, previouslySentBytes);
+		storageSentFiles->sortForwardPartiallySentFiles(serverBinding->serverIdx, files, previouslySentBytes);
 		Requests::sendAndProcessSendFilesInteractiveRequest(
 			clientSocket,
 			clientSentTag,

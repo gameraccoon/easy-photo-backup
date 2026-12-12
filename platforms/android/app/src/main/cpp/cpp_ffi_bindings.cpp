@@ -546,26 +546,64 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 	jlong clientConfigStorageHandle,
 	jlong clientSentFilesStorageHandle,
 	jlong serverInfoHandle,
-	jstring folderPathJStr,
+	jobjectArray folderPathsJArr,
 	jstring commonRootPathJStr
-)
-{
-	ClientConfigStorageNative* clientConfigStorage = reinterpret_cast<ClientConfigStorageNative*>(clientConfigStorageHandle);
-	ClientSentFilesStorageNative* clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative*>(clientSentFilesStorageHandle);
-	ServerConnectionInfoNative* info = reinterpret_cast<ServerConnectionInfoNative*>(serverInfoHandle);
+) {
+	ClientConfigStorageNative *clientConfigStorage = reinterpret_cast<ClientConfigStorageNative *>(clientConfigStorageHandle);
+	ClientSentFilesStorageNative *clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative *>(clientSentFilesStorageHandle);
+	ServerConnectionInfoNative *info = reinterpret_cast<ServerConnectionInfoNative *>(serverInfoHandle);
 
-	const char* folderPathChar = env->GetStringUTFChars(folderPathJStr, nullptr);
-	std::string folderPath(folderPathChar);
-	env->ReleaseStringUTFChars(folderPathJStr, folderPathChar);
+	std::vector<std::string> folderPaths;
+	if (folderPathsJArr != nullptr)
+	{
+		const jsize length = env->GetArrayLength(folderPathsJArr);
+		folderPaths.reserve(static_cast<size_t>(length));
+		for (jint i = 0; i < length; ++i)
+		{
+			auto elementJStr = static_cast<jstring>(env->GetObjectArrayElement(folderPathsJArr, i));
+			if (elementJStr == nullptr) {
+				continue;
+			}
 
-	const char* commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
+			const char *folderPathChar = env->GetStringUTFChars(elementJStr, nullptr);
+			if (folderPathChar != nullptr)
+			{
+				folderPaths.emplace_back(folderPathChar);
+				env->ReleaseStringUTFChars(elementJStr, folderPathChar);
+			}
+			env->DeleteLocalRef(elementJStr);
+		}
+	}
+
+	const char *commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
 	std::string commonRootPath(commonRootPathChar);
 	env->ReleaseStringUTFChars(commonRootPathJStr, commonRootPathChar);
 
-	std::optional<std::string> result = FileSendHelpers::sendDirectory(clientConfigStorage->storage, clientSentFilesStorage->storage, info->serverInfo, folderPath, commonRootPath);
+	std::optional<ClientConfigStorage::ServerBinding> serverBinding = clientConfigStorage->storage.getConfirmedServerBinding(info->serverInfo.serverId);
 
-	if (result.has_value())
+	if (!serverBinding.has_value())
 	{
+		return env->NewStringUTF("Tried to send files to a server that has no pairing data, logical error");
+	}
+
+	FileSendHelpers::addJournalRecordCheckForNewFiles(clientSentFilesStorage->storage);
+
+	std::vector<std::filesystem::path> files;
+
+	for (const std::string &folderPath: folderPaths)
+	{
+		FileSendHelpers::collectFilesFromDirectory(folderPath, commonRootPath, files);
+	}
+
+	std::optional<std::string> result = FileSendHelpers::sendFiles(
+		*serverBinding,
+		clientSentFilesStorage->storage,
+		info->serverInfo,
+		std::move(files),
+		commonRootPath
+	);
+
+	if (result.has_value()) {
 		return env->NewStringUTF(result->c_str());
 	}
 

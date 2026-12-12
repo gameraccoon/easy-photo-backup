@@ -54,7 +54,7 @@ namespace HiddenNsdClient
 		int messageLength = NsdInternalUtils::receiveNsdAnswer(socket, inOutBuffer, outNetAddress);
 		if (messageLength == -1) [[unlikely]]
 		{
-			// either failure or timeout, we don't destinguish them right now
+			// either failure or timeout, we don't distinguish them right now
 			return false;
 		}
 

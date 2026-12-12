@@ -72,15 +72,15 @@ class FileSendBackgroundWorker(
 
                     clientSentFilesStorage.addActivityJournalRecord(0, serverName.toString())
 
-                    for (folder in foldersToSync) {
-                        setProgress(workDataOf("status" to "sending $folder to $serverName"))
+                    setProgress(workDataOf("status" to "sending files to $serverName"))
+                    val absoluteFoldersToSync: Array<String> = foldersToSync
+                        .map { folder -> "$root/$folder" }
+                        .toTypedArray()
 
-                        val folderPath = "$root/$folder"
-                        val sendStatus = FileSendHelpers.sendFiles(clientConfigStorage, clientSentFilesStorage,discoveryResult, folderPath, root)
-                        if (sendStatus != null)
-                        {
-                            statuses.add("\n$folder: $sendStatus")
-                        }
+                    val sendStatus = FileSendHelpers.sendFiles(clientConfigStorage, clientSentFilesStorage,discoveryResult, absoluteFoldersToSync, root)
+                    if (sendStatus != null)
+                    {
+                        statuses.add("\n$sendStatus")
                     }
                 }
 

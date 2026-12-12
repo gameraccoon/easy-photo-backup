@@ -726,7 +726,7 @@ bool ClientSentFilesStorage::addSentFiles(uint8_t serverIdx, const std::vector<s
 	return (returnCode == Lmdb::ReturnCode::Success);
 }
 
-void ClientSentFilesStorage::filterOutSentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths, std::vector<uint64_t>& outPreviouslySentBytes) noexcept
+void ClientSentFilesStorage::filterOutSentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths) noexcept
 {
 	Lmdb::Result<Lmdb::ReadOnlyTransaction> transaction = Lmdb::ReadOnlyTransaction::create(mEnvironment);
 	if (transaction.isError()) [[unlikely]]
@@ -771,6 +771,15 @@ void ClientSentFilesStorage::filterOutSentFiles(uint8_t serverIdx, std::vector<s
 		}),
 		inOutPaths.end()
 	);
+}
+
+void ClientSentFilesStorage::sortForwardPartiallySentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths, std::vector<uint64_t>& outPreviouslySentBytes) noexcept
+{
+	Lmdb::Result<Lmdb::ReadOnlyTransaction> transaction = Lmdb::ReadOnlyTransaction::create(mEnvironment);
+	if (transaction.isError()) [[unlikely]]
+	{
+		return;
+	}
 
 	Lmdb::Result<Lmdb::ReadOnlyDatabase> partiallySentDb = Lmdb::ReadOnlyDatabase::open(*transaction, ClientStorageInternal::PartiallySentDatabaseName);
 	if (partiallySentDb.isError()) [[unlikely]]

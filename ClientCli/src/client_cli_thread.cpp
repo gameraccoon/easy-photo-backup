@@ -245,13 +245,20 @@ namespace ClientCli
 				std::vector<ServerConnectionInfo> results = HiddenNsdClientWrapper::runDiscovery(serverData, numRequests);
 				for (ServerConnectionInfo& connectionInfo : results)
 				{
-					if (!clientConfigStorage->hasConfirmedServerBinding(connectionInfo.serverId))
+					std::optional<ClientConfigStorage::ServerBinding> serverBinding = clientConfigStorage->getConfirmedServerBinding(connectionInfo.serverId);
+
+					if (!serverBinding.has_value())
 					{
-						printLnCli("The server was not paired, skipping");
+						printLnCli("Tried to send files to a server that has no pairing data, logical error");
 						continue;
 					}
 
-					if (auto error = FileSendHelpers::sendDirectory(*clientConfigStorage, *clientSentFilesStorage, connectionInfo, filesDirectory, filesDirectory); error.has_value())
+					FileSendHelpers::addJournalRecordCheckForNewFiles(*clientSentFilesStorage);
+
+					std::vector<std::filesystem::path> files;
+					FileSendHelpers::collectFilesFromDirectory(filesDirectory, filesDirectory, files);
+
+					if (auto error = FileSendHelpers::sendFiles(*serverBinding, *clientSentFilesStorage, connectionInfo, std::move(files), filesDirectory); error.has_value())
 					{
 						printLnCli(std::format("Error when exchanging files: {}", std::move(*error)));
 						continue;

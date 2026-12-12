@@ -296,7 +296,8 @@ static FileExchangeTestResult runFileExchangeTest(ClientSentFilesStorage& client
 			}
 
 			std::vector<uint64_t> previouslySentBytes;
-			clientStorage.filterOutSentFiles(serverIdx, filePathsToSend, previouslySentBytes);
+			clientStorage.filterOutSentFiles(serverIdx, filePathsToSend);
+			clientStorage.sortForwardPartiallySentFiles(serverIdx, filePathsToSend, previouslySentBytes);
 			FileTransferSendLogic::sendFiles(std::move(filePathsToSend), previouslySentBytes, clientRootFolder, senderSocket, clientStorage, serverIdx, cipherStateSending, cipherStateReceiving, sendMocks);
 		}
 
@@ -310,7 +311,8 @@ static FileExchangeTestResult runFileExchangeTest(ClientSentFilesStorage& client
 			}
 
 			std::vector<uint64_t> previouslySentBytes;
-			clientStorage.filterOutSentFiles(serverIdx, filesToConfirm, previouslySentBytes);
+			clientStorage.filterOutSentFiles(serverIdx, filesToConfirm);
+			clientStorage.sortForwardPartiallySentFiles(serverIdx, filesToConfirm, previouslySentBytes);
 			EXPECT_EQ(filesToConfirm.size() - previouslySentBytes.size(), size_t(0)) << std::format("Some files were not confirmed (confirmed {} out of {})", expectedFilesToConfirm.size() - filesToConfirm.size() + previouslySentBytes.size(), expectedFilesToConfirm.size());
 			for (size_t i = previouslySentBytes.size(); i < filesToConfirm.size(); ++i)
 			{
@@ -1214,8 +1216,7 @@ TEST_F(FileSendReceiveTest, AnswerWithUnexpectedStatusCount_SendFile_FileIsNotCo
 
 	EXPECT_EQ(answerIdx, answerChunks.size());
 	std::vector<std::filesystem::path> remainingFiles{ fileToSend.path };
-	std::vector<uint64_t> previouslySentBytes;
-	clientStorage.filterOutSentFiles(0, remainingFiles, previouslySentBytes);
+	clientStorage.filterOutSentFiles(0, remainingFiles);
 	EXPECT_EQ(remainingFiles.size(), size_t(1));
 }
 

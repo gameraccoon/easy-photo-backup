@@ -63,8 +63,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesAndFilter_FiltersOut
 	expectedPathsToRemain.push_back(nativePath("file.txt")); // different path
 
 	{
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		EXPECT_EQ(previouslySentBytes.size(), size_t(0));
 	}
@@ -117,8 +120,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesForThreeServersAndFi
 	expectedPathsToRemain.push_back(nativePath("some/special/for/server/2.bin"));
 
 	{
+		storage->filterOutSentFiles(1, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(1, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(1, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(1));
 		EXPECT_EQ(previouslySentBytes[0], size_t(102050));
@@ -166,8 +172,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesForThreeServersAndRe
 		pathsToFilterOut.push_back(nativePath("some/relatively/looooooooooooooooooooong/path/to/a/file/but/maybe/not/to/long.bin"));
 
 		{
+			storage->filterOutSentFiles(0, pathsToFilterOut);
+			EXPECT_EQ(pathsToFilterOut, std::vector<std::filesystem::path>{ "partially/sent/file/path.txt" });
+
 			std::vector<size_t> previouslySentBytes;
-			storage->filterOutSentFiles(0, pathsToFilterOut, previouslySentBytes);
+			storage->sortForwardPartiallySentFiles(0, pathsToFilterOut, previouslySentBytes);
 			EXPECT_EQ(pathsToFilterOut, std::vector<std::filesystem::path>{ "partially/sent/file/path.txt" });
 			ASSERT_EQ(previouslySentBytes.size(), size_t(1));
 			EXPECT_EQ(previouslySentBytes[0], size_t(102040));
@@ -189,8 +198,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesForThreeServersAndRe
 		expectedPathsToRemain.push_back(nativePath("some/special/to/server1.bin"));
 
 		{
+			storage->filterOutSentFiles(1, pathsToFilterOut);
+			EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 			std::vector<size_t> previouslySentBytes;
-			storage->filterOutSentFiles(1, pathsToFilterOut, previouslySentBytes);
+			storage->sortForwardPartiallySentFiles(1, pathsToFilterOut, previouslySentBytes);
 			EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 			EXPECT_EQ(previouslySentBytes.size(), size_t(0));
 		}
@@ -205,8 +217,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesForThreeServersAndRe
 		pathsToFilterOut.push_back(nativePath("some/relatively/looooooooooooooooooooong/path/to/a/file/but/maybe/not/to/long.bin"));
 
 		{
+			storage->filterOutSentFiles(2, pathsToFilterOut);
+			EXPECT_EQ(pathsToFilterOut, std::vector<std::filesystem::path>{ "partially/sent/file/path.txt" });
+
 			std::vector<size_t> previouslySentBytes;
-			storage->filterOutSentFiles(2, pathsToFilterOut, previouslySentBytes);
+			storage->sortForwardPartiallySentFiles(2, pathsToFilterOut, previouslySentBytes);
 			EXPECT_EQ(pathsToFilterOut, std::vector<std::filesystem::path>{ "partially/sent/file/path.txt" });
 			ASSERT_EQ(previouslySentBytes.size(), size_t(1));
 			EXPECT_EQ(previouslySentBytes[0], size_t(302040));
@@ -232,8 +247,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesWithPartiallySentAnd
 		pathsToFilterOut.reserve(1);
 		std::vector<std::filesystem::path> expectedPathsToRemain;
 		pathsToFilterOut.push_back(nativePath("some/path/to/a/file.txt"));
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(0));
 	}
@@ -247,8 +265,11 @@ TEST_F(ClientSentFilesStorageTest, EmptyStorage_AddSentFilesWithPartiallySentAnd
 		pathsToFilterOut.push_back(nativePath("some/path/to/a/file.txt"));
 		pathsToFilterOut.push_back(nativePath("partially/sent/file/path.txt"));
 		expectedPathsToRemain.push_back(nativePath("partially/sent/file/path.txt"));
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(1));
 		EXPECT_EQ(previouslySentBytes[0], size_t(102040));
@@ -281,8 +302,11 @@ TEST_F(ClientSentFilesStorageTest, StorageWithPartiallySentFile_ConfirmAnotherFi
 		expectedPathsToRemain.reserve(1);
 		pathsToFilterOut.push_back(nativePath("partially/sent/file/path.txt"));
 		expectedPathsToRemain.push_back(nativePath("partially/sent/file/path.txt"));
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(1));
 		EXPECT_EQ(previouslySentBytes[0], size_t(102040));
@@ -314,8 +338,11 @@ TEST_F(ClientSentFilesStorageTest, StorageWithPartiallySentFile_ConfirmPartially
 		std::vector<std::filesystem::path> expectedPathsToRemain;
 		expectedPathsToRemain.reserve(1);
 		pathsToFilterOut.push_back(nativePath("partially/sent/file/path.txt"));
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(0));
 	}
@@ -344,8 +371,11 @@ TEST_F(ClientSentFilesStorageTest, StorageWithPartiallySentFile_RejectPartiallyS
 		expectedPathsToRemain.reserve(1);
 		pathsToFilterOut.push_back(nativePath("partially/sent/file/path.txt"));
 		expectedPathsToRemain.push_back(nativePath("partially/sent/file/path.txt"));
+		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut);
+		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
+
 		std::vector<size_t> previouslySentBytes;
-		storage->filterOutSentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
+		storage->sortForwardPartiallySentFiles(TEST_SERVER_IDX, pathsToFilterOut, previouslySentBytes);
 		EXPECT_EQ(expectedPathsToRemain, pathsToFilterOut);
 		ASSERT_EQ(previouslySentBytes.size(), size_t(0));
 	}

@@ -107,7 +107,8 @@ public:
 	[[nodiscard]] static std::optional<ClientSentFilesStorage> openStorage(const std::filesystem::path& storageRootPath) noexcept;
 
 	bool addSentFiles(uint8_t serverIdx, const std::vector<std::filesystem::path>& newSentFiles, const std::filesystem::path& partiallySentPath, uint64_t partiallySentData, const std::vector<std::filesystem::path>& rejectedPartialFiles) noexcept;
-	void filterOutSentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths, std::vector<uint64_t>& outPreviouslySentBytes) noexcept;
+	void filterOutSentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths) noexcept;
+	void sortForwardPartiallySentFiles(uint8_t serverIdx, std::vector<std::filesystem::path>& inOutPaths, std::vector<uint64_t>& outPreviouslySentBytes) noexcept;
 	void deleteServer(uint8_t serverIdx) noexcept;
 
 	void truncateLastActivityJournalRecords(uint64_t oldestTimestampToLeaveMs) noexcept;

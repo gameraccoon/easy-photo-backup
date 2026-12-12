@@ -12,6 +12,7 @@
 
 namespace FileSendHelpers
 {
-	[[nodiscard]] std::vector<std::filesystem::path> collectFilesFromDirectory(const std::filesystem::path& folderPath) noexcept;
-	[[nodiscard]] std::optional<std::string> sendDirectory(ClientConfigStorage& clientConfigStorage, ClientSentFilesStorage& clientSentFilesStorage, const ServerConnectionInfo& serverInfo, const std::filesystem::path& folderPath, const std::filesystem::path& commonRoot) noexcept;
+	void collectFilesFromDirectory(const std::filesystem::path& folderPath, const std::filesystem::path& commonRoot, std::vector<std::filesystem::path>& inOutFiles) noexcept;
+	void addJournalRecordCheckForNewFiles(ClientSentFilesStorage& clientSentFilesStorage) noexcept;
+	[[nodiscard]] std::optional<std::string> sendFiles(const ClientConfigStorage::ServerBinding& serverBinding, ClientSentFilesStorage& clientSentFilesStorage, const ServerConnectionInfo& serverInfo, std::vector<std::filesystem::path>&& filePaths, const std::filesystem::path& commonRoot) noexcept;
 }

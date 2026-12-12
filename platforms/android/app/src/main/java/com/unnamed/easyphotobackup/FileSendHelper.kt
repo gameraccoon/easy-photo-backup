@@ -5,21 +5,21 @@ object FileSendHelpers {
         storageHandle: Long,
         sentFilesHandle: Long,
         serverInfoHandle: Long,
-        folder: String,
+        folders: Array<String>,
         commonRoot: String
     ): String?
     fun sendFiles(
         storage: ClientConfigStorage,
         sentFiles: ClientSentFilesStorage,
         server: ServerConnectionInfo,
-        folder: String,
+        folders: Array<String>,
         commonRoot: String
     ): String? {
         return sendFilesNative(
             storage.getNativeHandle(),
             sentFiles.getNativeHandle(),
             server.getNativeHandle(),
-            folder,
+            folders,
             commonRoot
         )
     }

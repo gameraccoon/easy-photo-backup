@@ -12,23 +12,21 @@
 
 namespace FileSendHelpers
 {
-	std::vector<std::filesystem::path> collectFilesFromDirectory(const std::filesystem::path& folderPath) noexcept
+	void collectFilesFromDirectory(const std::filesystem::path& folderPath, const std::filesystem::path& commonRoot, std::vector<std::filesystem::path>& inOutFiles) noexcept
 	{
-		std::vector<std::filesystem::path> result;
-
 		try
 		{
 			if (!std::filesystem::exists(folderPath))
 			{
 				reportDebugError("Path {} does not exist", folderPath.string());
-				return {};
+				return;
 			}
 
 			for (const std::filesystem::directory_entry& dirEntry : std::filesystem::recursive_directory_iterator(folderPath))
 			{
 				if (!std::filesystem::is_directory(dirEntry))
 				{
-					result.push_back(dirEntry.path());
+					inOutFiles.push_back(dirEntry.path().lexically_relative(commonRoot));
 				}
 			}
 		}
@@ -41,18 +39,11 @@ namespace FileSendHelpers
 			reportDebugError("An exception caught when reading files");
 		}
 
-		return result;
+		return;
 	}
 
-	std::optional<std::string> sendDirectory(ClientConfigStorage& clientConfigStorage, ClientSentFilesStorage& clientSentFilesStorage, const ServerConnectionInfo& serverInfo, const std::filesystem::path& folderPath, const std::filesystem::path& commonRoot) noexcept
+	void addJournalRecordCheckForNewFiles(ClientSentFilesStorage& clientSentFilesStorage) noexcept
 	{
-		std::optional<ClientConfigStorage::ServerBinding> serverBinding = clientConfigStorage.getConfirmedServerBinding(serverInfo.serverId);
-
-		if (!serverBinding.has_value())
-		{
-			return "Tried to send files to a server that has no pairing data, logical error";
-		}
-
 		const std::chrono::duration activityJournalRecordRetainingTime = std::chrono::days(7);
 		const std::chrono::system_clock::time_point timeNow = std::chrono::system_clock::now();
 		clientSentFilesStorage.truncateLastActivityJournalRecords(
@@ -69,39 +60,34 @@ namespace FileSendHelpers
 			.bytesTransferred = 0,
 			.filesCount = 0,
 			.type = ClientSentFilesStorage::ActivityJournalRecord::Type::CheckForNewFiles,
-			.additionalInfo = folderPath.lexically_relative(commonRoot).string(),
 		});
+	}
 
-		std::vector<std::filesystem::path> files = collectFilesFromDirectory(folderPath);
-
-		for (std::filesystem::path& file : files)
-		{
-			file = file.lexically_relative(commonRoot);
-		}
-
-		std::vector<uint64_t> previouslySentBytes;
-		clientSentFilesStorage.filterOutSentFiles(serverBinding->serverIdx, files, previouslySentBytes);
-
-		if (files.empty())
+	std::optional<std::string> sendFiles(const ClientConfigStorage::ServerBinding& serverBinding, ClientSentFilesStorage& clientSentFilesStorage, const ServerConnectionInfo& serverInfo, std::vector<std::filesystem::path>&& filePaths, const std::filesystem::path& commonRoot) noexcept
+	{
+		if (filePaths.empty())
 		{
 			return std::nullopt;
 		}
 
-		std::optional<uint32_t> identificationTagIndexResult = clientSentFilesStorage.consumeNextIdentificationKeyIndicesInPeriod(serverBinding->serverIdx, ClientConfigStorage::IdentificationTagType::EncryptedRequest, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), 1);
+		std::vector<uint64_t> previouslySentBytes;
+		clientSentFilesStorage.sortForwardPartiallySentFiles(serverBinding.serverIdx, filePaths, previouslySentBytes);
+
+		std::optional<uint32_t> identificationTagIndexResult = clientSentFilesStorage.consumeNextIdentificationKeyIndicesInPeriod(serverBinding.serverIdx, ClientConfigStorage::IdentificationTagType::EncryptedRequest, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), 1);
 		if (!identificationTagIndexResult.has_value())
 		{
 			reportDebugError("Logical error: could not generate new identification tag index");
 			return "Could not generate new identification tag index in the period";
 		}
 
-		const uint64_t identificationTag = Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(serverBinding->encryptedRequestIdentificationHash, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), *identificationTagIndexResult);
+		const uint64_t identificationTag = Cryptography::IdentificationTagsUtils::generateSingleIdentificationTag(serverBinding.encryptedRequestIdentificationHash, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), *identificationTagIndexResult);
 
 		RequestAnswers::RequestAnswer SendFilesAnswer = Requests::prepareConnectionAndProcess(
 			serverInfo.address.ip.data(),
 			serverInfo.address.addressType,
 			serverInfo.address.port,
-			[identificationTag, &storageSentFiles = clientSentFilesStorage, &serverBinding, files = std::move(files), &previouslySentBytes, &commonRoot](Network::RawSocket socket) mutable -> RequestAnswers::RequestAnswer {
-				return Requests::sendAndProcessSendFilesInteractiveRequest(socket, identificationTag, storageSentFiles, *serverBinding, std::move(files), previouslySentBytes, std::filesystem::path(commonRoot));
+			[identificationTag, &storageSentFiles = clientSentFilesStorage, &serverBinding, files = std::move(filePaths), &previouslySentBytes, &commonRoot](Network::RawSocket socket) mutable -> RequestAnswers::RequestAnswer {
+				return Requests::sendAndProcessSendFilesInteractiveRequest(socket, identificationTag, storageSentFiles, serverBinding, std::move(files), previouslySentBytes, std::filesystem::path(commonRoot));
 			}
 		);
 
