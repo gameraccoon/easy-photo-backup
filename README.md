@@ -12,7 +12,7 @@ No cloud storage, no third-party servers, and no subscription required.
 1. Choose what folders you want to back up.
 1. Every time your phone is in the same Wi-Fi network with your PC, and the PC is on, your files will be backed up to the PC automatically.
 
-// Add a diagram here with a phone, Wi-Fi router and a PC
+<img width="500" alt="connection-diagram-presentation" src="https://github.com/user-attachments/assets/c7e6dc99-685a-4d83-b8f2-59efdbefd695" />
 
 All backup data is end-to-end encrypted, including the file metadata. The information about the used protocols can be found at the bottom of the page.
 
