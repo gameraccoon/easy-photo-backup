@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include "common_shared/requests/pairing_utils.h"
+#include "common_shared/cryptography/utils/identification_tags.h"
 
 #include "client_shared/client_storage.h"
 #include "client_shared/file_send_helpers.h"
@@ -184,8 +185,10 @@ Java_com_unnamed_easyphotobackup_HiddenNsdClientNative_runDiscoveryNative(
 		std::optional<uint32_t> indexResult = clientSentFilesStorage->storage.consumeNextIdentificationKeyIndicesInPeriod(hashData.serverIdx, ClientConfigStorage::IdentificationTagType::Nsd, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), numRequests);
 		if (indexResult.has_value())
 		{
+			assertFatalRelease(hashData.encryptionKey.has_value(), "Logical error: we didn't have encryption key for NSD, this is not expected");
 			serverData.emplace_back(
 				std::move(hashData.hash),
+				std::move(*hashData.encryptionKey),
 				*indexResult
 			);
 		}
