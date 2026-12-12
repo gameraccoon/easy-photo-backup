@@ -5,9 +5,9 @@
 ### Why a new app
 The application is designed for easy and secure file backup from a mobile phone to PC. The main goal is to be as simple as using Dropbox or Google Drive on the phone, but remain fully local.
 
-This application was developed to serve my personal needs, as while [de-googling](https://en.wikipedia.org/wiki/DeGoogle) my devices I could not find a good alternative to Google Drive.
+This application was initially developed to serve my personal needs, as while [de-googling](https://en.wikipedia.org/wiki/DeGoogle) my devices I could not find a good alternative to Google Drive for doing daily backups.
 
-There are several potential alternatives considered:
+##### Alternatives considered
 - Another cloud storage
   - Simplest solution
   - Problems with most cloud storages is that most of them store the files unencrypted on their servers, meaning that the files may easily leak, or theoretically be accessed by the employees of those companies (or used to train AI)
@@ -22,7 +22,7 @@ There are several potential alternatives considered:
     - Others allow to MITM or don't restrict who can upload files to your machines
 - Back up with cable
   - Most secure solution
-  - I'm very lazy, and will do it like once or twice a year, which means a lot of my files are going to be lost when I lose my phone
+  - I'm very lazy, and will do it once or twice a year, which means a lot of my files are going to be lost when I lose my phone
 
  ### How does it work
 
@@ -50,7 +50,7 @@ From most important to least important
 ### Language of choice
 The core of the application is written in C++, the Android-specific code is written in Kotlin.
 
-Alternatives considered:
+### Alternatives considered
 - Rust
   - [Initial prototype](https://github.com/gameraccoon/easy-photo-backup-old) of the application was written in Rust, however there were multiple issues with it that made it not a preferable choise
     - Interoperating with Kotlin was a mess, there weren't any good FFI alternatives that worked out of the box and were not convoluted, and the ones I tried were very fragile (uniffi for example only worked on x64 Linux, the only type of machine that I didn't have at home at a time)
@@ -64,7 +64,7 @@ Alternatives considered:
 
 The app works over Wi-Fi, using both TCP and UDP (for different purposes).
 
-It uses Noise protocol for encrypted communication.
+It uses Noise protocols for encrypted communication.
 
 It only allows unencrypted communication when in Pairing mode (enabled manually during pairing process).
 
