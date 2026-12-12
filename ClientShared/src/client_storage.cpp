@@ -7,7 +7,6 @@
 #include <cstring>
 #include <string_view>
 
-#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
 #include "common_shared/serialization/serialization_helpers.h"
@@ -33,6 +32,7 @@ namespace ClientStorageInternal
 		if (!deserializer.readUint8(outBinding.serverIdx, "serverIdx")) { return false; }
 		if (!deserializer.readShortString(outBinding.serverName, "serverName")) { return false; }
 		if (!deserializer.readFixedData(outBinding.nsdIdentificationHash, "nsdIdentificationHash")) { return false; }
+		if (!deserializer.readFixedData(outBinding.nsdEncryptionKey, "nsdEncryptionKey")) { return false; }
 		if (!deserializer.readFixedData(outBinding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return false; }
 		Cryptography::HybridPublicKey publicKey;
 		Cryptography::HybridSecretKey secretKey;
@@ -249,6 +249,7 @@ bool ClientConfigStorage::addConfirmedServerBinding(const ServerId& serverId, co
 		+ 1 // serverName length
 		+ binding.serverName.size()
 		+ binding.nsdIdentificationHash.size()
+		+ binding.nsdEncryptionKey.size()
 		+ binding.encryptedRequestIdentificationHash.size()
 		+ binding.remoteStaticKey.size()
 		+ Cryptography::HybridPublicKeySize
@@ -259,6 +260,7 @@ bool ClientConfigStorage::addConfirmedServerBinding(const ServerId& serverId, co
 	if (!serializer.writeUint8(*firstFreeIndex, "serverIdx")) { return false; }
 	if (!serializer.writeShortString(binding.serverName, "serverName")) { return false; }
 	if (!serializer.writeFixedData(binding.nsdIdentificationHash, "nsdIdentificationHash")) { return false; }
+	if (!serializer.writeFixedData(binding.nsdEncryptionKey, "nsdEncryptionKey")) { return false; }
 	if (!serializer.writeFixedData(binding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return false; }
 	const Cryptography::HybridPublicKey publicKey = binding.staticKeys.publicKey();
 	const Cryptography::HybridSecretKey secretKey = binding.staticKeys.secretKey();
@@ -447,10 +449,21 @@ void ClientConfigStorage::getAllIdentificationHashes(IdentificationTagType tagTy
 					result.pop_back();
 					break;
 				}
+				result.back().encryptionKey = Cryptography::CipherKey{};
+				if (!deserializer.readFixedData(*result.back().encryptionKey, "nsdEncryptionKey"))
+				{
+					result.pop_back();
+					break;
+				}
 			}
 			else
 			{
 				if (!deserializer.skipBytes(Cryptography::HASHLEN))
+				{
+					result.pop_back();
+					break;
+				}
+				if (!deserializer.skipBytes(Cryptography::CipherKeySize))
 				{
 					result.pop_back();
 					break;

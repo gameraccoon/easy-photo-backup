@@ -130,6 +130,7 @@ protected:
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = "client";
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 		fillHybridKeypairWithRandomBytes(binding.staticKeys);

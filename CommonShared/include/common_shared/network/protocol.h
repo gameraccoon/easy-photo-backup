@@ -128,5 +128,6 @@ namespace Protocol
 		// we need these to make sure we generate different hashes for different purposes
 		constexpr std::string_view NsdIdTagSaltString = "nsd identification tag salt v1";
 		constexpr std::string_view EncryptedRequestIdTagSaltString = "encrypted request identification tag salt v1";
+		constexpr std::string_view nsdEncryptionKeySaltString = "nsd encryption key salt v1";
 	}
 } // namespace Protocol

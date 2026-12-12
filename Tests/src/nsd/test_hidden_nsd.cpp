@@ -33,15 +33,18 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 	Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+	Cryptography::CipherKey encryptionKey;
+	fillWithTestRandomBytes(encryptionKey, getSessionRandomSeed() + 1);
 	constexpr uint16_t nsdPort = 1234;
 
-	auto initHashesAndTagsFn = [&clientHash](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(clientHash.clone());
+		encryptionKeys.push_back(encryptionKey.clone());
 		clientIndices.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
 
-	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
 	};
 
 	std::atomic<int> numTagsConsumed = 0;
@@ -81,7 +84,7 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 	};
 
 	std::vector<HiddenNsdClient::NsdServerData> serverData;
-	serverData.emplace_back(clientHash.clone(), 0);
+	serverData.emplace_back(clientHash.clone(), encryptionKey.clone(), 0);
 	constexpr float timeBetweenBroadcastsSec = 0.01f;
 	constexpr int numberOfBroadcasts = 5;
 	constexpr float extraWaitTimeAfterLastBroadcastSec = 0.01f;
@@ -107,18 +110,21 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 	Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+	Cryptography::CipherKey encryptionKey;
+	fillWithTestRandomBytes(encryptionKey, getSessionRandomSeed() + 1);
 	constexpr uint16_t nsdPort = 1234;
 	std::atomic_bool timeToRemove = false;
 	const int32_t keyRotationPeriod = getRandom<int32_t>(getSessionRandomSeed());
 	mocks.setCurrentKeyRotationPeriod(keyRotationPeriod);
 
-	auto initHashesAndTagsFn = [&clientHash](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(clientHash.clone());
+		encryptionKeys.push_back(encryptionKey.clone());
 		clientIndices.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
 
-	auto updateClientHashesFn = [&timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& /*clientIndices*/, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove) {
+	auto updateClientHashesFn = [&timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove) {
 		if (timeToRemove.load(std::memory_order::relaxed))
 		{
 			outNumAddedClients = 0;
@@ -169,7 +175,7 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 	};
 
 	std::vector<HiddenNsdClient::NsdServerData> serverData;
-	serverData.emplace_back(clientHash.clone(), 0);
+	serverData.emplace_back(clientHash.clone(), encryptionKey.clone(), 0);
 	constexpr float timeBetweenBroadcastsSec = 0.01f;
 	constexpr int numberOfBroadcasts = 5;
 	constexpr float extraWaitTimeAfterLastBroadcastSec = 0.01f;

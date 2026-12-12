@@ -7,6 +7,7 @@
 #include <optional>
 #include <vector>
 
+#include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 #include "common_shared/cryptography/types/hybrid_kem_types.h"
 #include "common_shared/storage/lmdb_environment.h"
@@ -19,6 +20,7 @@ public:
 		// can be changed on insertion if conflicts with other record names
 		std::string clientName;
 		Cryptography::HashResult nsdIdentificationHash;
+		Cryptography::CipherKey nsdEncryptionKey;
 		Cryptography::HashResult encryptedRequestIdentificationHash;
 		Cryptography::HybridPublicKey remoteStaticKey;
 		Cryptography::HybridKeypair staticKeys;
@@ -50,7 +52,8 @@ public:
 	[[nodiscard]] std::vector<ConfirmedClientListItem> getAllConfirmedClients() noexcept;
 	[[nodiscard]] bool hasConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;
 
-	void updateIdentificationHashes(IdentificationTagType tagType, std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& indicesToRemove) noexcept;
+	void updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept;
+	void updateEncryptedRequestsIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept;
 
 	[[nodiscard]] std::optional<std::array<uint32_t, 3>> getFirstIdentificationKeyIndexesInPeriods(ConnectionIdx connectionIdx, ServerConfigStorage::IdentificationTagType tagType, uint32_t currentPeriodIndex) noexcept;
 	void consumeIdentificationKeyIndexesInPeriod(ConnectionIdx connectionIdx, ServerConfigStorage::IdentificationTagType tagType, uint32_t periodIndex, uint32_t lastIndexInPeriodToConsume) noexcept;

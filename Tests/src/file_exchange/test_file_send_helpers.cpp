@@ -57,6 +57,7 @@ protected:
 		ClientConfigStorage::ServerBinding binding;
 		binding.serverName = std::move(serverName);
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 		fillHybridKeypairWithRandomBytes(binding.staticKeys);

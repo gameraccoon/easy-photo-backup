@@ -31,12 +31,9 @@ namespace HiddenNsdClient
 			const SentTag& sentTag = sentTags[i];
 			assertFatalRelease(sentTag.serverIdx < serverData.size(), "Logical error: desynchronized index");
 			const NsdServerData& oneServerData = serverData[sentTag.serverIdx];
-			// use the hash as the encryption key
-			Cryptography::CipherKey cipherKey;
-			std::copy(oneServerData.hash.raw.begin(), oneServerData.hash.raw.begin() + 32, cipherKey.raw.begin());
 			// date and tag index make an unique nonce, since we use them only once
 			Cryptography::Nonce nonce = (static_cast<uint64_t>(periodIndex) << (8 * 4)) + sentTag.keyIndexInPeriod;
-			const Cryptography::DecryptResult result = Cryptography::decrypt_chacha20poly1305(cipherKey, nonce, {}, ciphertext, outPlaintext);
+			const Cryptography::DecryptResult result = Cryptography::decrypt_chacha20poly1305(oneServerData.encryptionKey, nonce, {}, ciphertext, outPlaintext);
 			if (result == Cryptography::DecryptResult::Success)
 			{
 				sentTags.erase(sentTags.begin() + i);

@@ -141,10 +141,10 @@ namespace Cryptography
 
 	namespace IdentificationTagsUtils
 	{
-		HashResult generateIdentificationHash(const HashResult& handshakeHash, std::span<const std::byte> salt) noexcept
+		HashResult generateIdentificationHash(const HashResult& chainingKey, std::span<const std::byte> salt) noexcept
 		{
 			HashResult hmac;
-			HMAC_blake2b(handshakeHash, salt, hmac);
+			HMAC_blake2b(chainingKey, salt, hmac);
 			return hmac;
 		}
 

@@ -178,6 +178,7 @@ namespace ClientCli
 					ClientConfigStorage::ServerBinding{
 						.serverName = std::move(serverName),
 						.nsdIdentificationHash = PairingUtils::generateNsdIdentificationHash(pairingExchange.chainingKey),
+						.nsdEncryptionKey = PairingUtils::generatensdEncryptionKey(pairingExchange.chainingKey),
 						.encryptedRequestIdentificationHash = PairingUtils::generateEncryptedRequestIdentificationHash(pairingExchange.chainingKey),
 						.remoteStaticKey = std::move(pairingExchange.remoteStaticKey),
 						.staticKeys = std::move(pairingExchange.staticKeys),
@@ -232,8 +233,10 @@ namespace ClientCli
 					std::optional<uint32_t> indexResult = clientSentFilesStorage->consumeNextIdentificationKeyIndicesInPeriod(hashData.serverIdx, ClientConfigStorage::IdentificationTagType::Nsd, Cryptography::IdentificationTagsUtils::getCurrentDayIndex(), numRequests);
 					if (indexResult.has_value())
 					{
+						assertFatalRelease(hashData.encryptionKey.has_value(), "Logical error: Nsd hashes data didn't contain encryption key, this should never happen");
 						serverData.emplace_back(
 							std::move(hashData.hash),
+							std::move(*hashData.encryptionKey),
 							*indexResult
 						);
 					}

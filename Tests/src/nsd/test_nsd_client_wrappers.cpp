@@ -55,16 +55,19 @@ TEST_F(NsdClientWrappersTest, HiddenWrapper_RunDiscovery_FindsServerAndExtractsI
 	Network::RawSocket serverSocket = mocks.openListenServerSocket("10.101.1.2");
 	Cryptography::HashResult clientHash;
 	fillWithTestRandomBytes(clientHash, getSessionRandomSeed());
+	Cryptography::CipherKey encryptionKey;
+	fillWithTestRandomBytes(encryptionKey, getSessionRandomSeed() + 1);
 	constexpr uint16_t nsdPort = 5354;
 	const std::array<std::byte, 18> payload = makeServerPayload();
 
-	auto initHashesAndTagsFn = [&clientHash](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
 		clientHashes.push_back(clientHash.clone());
+		encryptionKeys.push_back(encryptionKey.clone());
 		clientIndices.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
 
-	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
 	};
 
 	const auto onNsdTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload& /*tagPayload*/) {
@@ -87,7 +90,7 @@ TEST_F(NsdClientWrappersTest, HiddenWrapper_RunDiscovery_FindsServerAndExtractsI
 	});
 
 	std::vector<HiddenNsdClient::NsdServerData> serverData;
-	serverData.emplace_back(clientHash.clone(), 0);
+	serverData.emplace_back(clientHash.clone(), encryptionKey.clone(), 0);
 	const std::vector<ServerConnectionInfo> results = HiddenNsdClientWrapper::runDiscovery(serverData, 1);
 
 	mocks.closeServerSocket(serverSocket);

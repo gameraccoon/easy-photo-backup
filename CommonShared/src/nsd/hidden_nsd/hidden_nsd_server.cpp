@@ -26,19 +26,16 @@ namespace HiddenNsdServer
 		std::chrono::steady_clock::time_point throttleEnd;
 	};
 
-	[[nodiscard]] static Cryptography::EncryptResult composeAnswer(const TagMap::TagPayload& tagPayload, const std::vector<Cryptography::HashResult>& clientHashes, std::span<const std::byte> plaintext, std::span<std::byte> outCiphertext) noexcept
+	[[nodiscard]] static Cryptography::EncryptResult composeAnswer(const TagMap::TagPayload& tagPayload, const ClientEncryptionKeys& clientEncryptionKeys, std::span<const std::byte> plaintext, std::span<std::byte> outCiphertext) noexcept
 	{
-		// use the hash as the encryption key
-		Cryptography::CipherKey cipherKey;
-		if (tagPayload.clientIndex >= clientHashes.size())
+		if (tagPayload.clientIndex >= clientEncryptionKeys.size())
 		{
-			reportDebugError("Logical error: incorrect client index for client hashes");
+			reportDebugError("Logical error: incorrect client index for nsd client encryption keys");
 			return Cryptography::EncryptResult::NoEncryptionKey;
 		}
-		std::copy(clientHashes[tagPayload.clientIndex].raw.begin(), clientHashes[tagPayload.clientIndex].raw.begin() + 32, cipherKey.raw.begin());
 		// date and tag index make an unique nonce, since we use them only once
 		Cryptography::Nonce nonce = (static_cast<uint64_t>(tagPayload.periodIndex) << (8 * 4)) + tagPayload.keyIndexInPeriod;
-		return Cryptography::encrypt_chacha20poly1305(cipherKey, nonce, {}, plaintext, outCiphertext);
+		return Cryptography::encrypt_chacha20poly1305(clientEncryptionKeys[tagPayload.clientIndex], nonce, {}, plaintext, outCiphertext);
 	}
 
 	[[nodiscard]] static std::array<std::byte, 17> readBinaryIp(const sockaddr_storage& clientAddr, socklen_t addrLen) noexcept
@@ -94,7 +91,7 @@ namespace HiddenNsdServer
 		return isThrottled;
 	}
 
-	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove) noexcept
+	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove) noexcept
 	{
 		// we never move back in time, if the clocks drift back we keep the last used period
 		// periods are also measured in days or at least hours, so 32bit overflow is not
@@ -102,7 +99,7 @@ namespace HiddenNsdServer
 		const int32_t currentPeriodIndex = std::max(NsdInternalUtils::getCurrentTagRotationPeriod(), lastPeriodIndex);
 
 		size_t numAddedClients = 0;
-		updateHashesFn(clientHashes, clientIds, numAddedClients, clientsToRemove);
+		updateHashesFn(clientHashes, encryptionKeys, clientIds, numAddedClients, clientsToRemove);
 		Cryptography::IdentificationTagsUtils::processClientModificationRequests(clientHashes, tagMap, lastPeriodIndex, currentPeriodIndex, numAddedClients, clientsToRemove);
 
 		if (currentPeriodIndex > lastPeriodIndex)
@@ -152,10 +149,11 @@ namespace HiddenNsdServer
 
 		int32_t lastPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
 
-		std::vector<Cryptography::HashResult> clientHashes;
+		ClientHashes clientHashes;
+		ClientEncryptionKeys encryptionKeys;
 		std::vector<uint32_t> clientIds;
 		TagMap tagMap{ TagsPerPeriod };
-		initHashesAndTagsFn(lastPeriodIndex, clientHashes, clientIds, tagMap);
+		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientIds, tagMap);
 		// store these between iterations, and apply at the end of each period
 		std::vector<size_t> clientsToRemove;
 
@@ -194,7 +192,7 @@ namespace HiddenNsdServer
 				continue;
 			}
 
-			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, clientIds, tagMap, clientsToRemove);
+			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, encryptionKeys, clientIds, tagMap, clientsToRemove);
 
 			bool hadMatch = false;
 			for (size_t i = 0; i < static_cast<size_t>(messageLength); i += expectedPacketSize)
@@ -208,7 +206,7 @@ namespace HiddenNsdServer
 					onTagConsumedFn(*tagPayload);
 
 					hadMatch = true;
-					if (Cryptography::EncryptResult result = composeAnswer(*tagPayload, clientHashes, responsePlaintext, std::span(buf).subspan(0, responsePlaintextSize + Cryptography::CipherAuthDataSize)); result != Cryptography::EncryptResult::Success)
+					if (Cryptography::EncryptResult result = composeAnswer(*tagPayload, encryptionKeys, responsePlaintext, std::span(buf).subspan(0, responsePlaintextSize + Cryptography::CipherAuthDataSize)); result != Cryptography::EncryptResult::Success)
 					{
 						break;
 					}

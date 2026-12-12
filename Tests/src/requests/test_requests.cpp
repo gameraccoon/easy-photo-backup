@@ -188,6 +188,7 @@ TEST_F(RequestsTest, PairConfirmAndExchangeFiles_FilesExchanged)
 			ClientConfigStorage::ServerBinding{
 				.serverName = "test server",
 				.nsdIdentificationHash = PairingUtils::generateNsdIdentificationHash(pairingInformation.chainingKey),
+				.nsdEncryptionKey = PairingUtils::generatensdEncryptionKey(pairingInformation.chainingKey),
 				.encryptedRequestIdentificationHash = PairingUtils::generateEncryptedRequestIdentificationHash(pairingInformation.chainingKey),
 				.remoteStaticKey = pairingInformation.remoteStaticKey.clone(),
 				.staticKeys = pairingInformation.staticKeys.clone(),
@@ -240,6 +241,7 @@ TEST_F(RequestsTest, PairConfirmAndExchangeFiles_FilesExchanged)
 	ServerConfigStorage::ClientBinding approvedBinding{
 		.clientName = "test_client",
 		.nsdIdentificationHash = PairingUtils::generateNsdIdentificationHash(pendingClientBinding->chainingKey),
+		.nsdEncryptionKey = PairingUtils::generatensdEncryptionKey(pendingClientBinding->chainingKey),
 		.encryptedRequestIdentificationHash = PairingUtils::generateEncryptedRequestIdentificationHash(pendingClientBinding->chainingKey),
 		.remoteStaticKey = std::move(pendingClientBinding->remoteStaticKey),
 		.staticKeys = std::move(pendingClientBinding->staticKeys),

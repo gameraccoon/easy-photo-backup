@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 #include "common_shared/cryptography/types/hybrid_kem_types.h"
 #include "common_shared/storage/lmdb_environment.h"
@@ -19,6 +20,7 @@ public:
 	{
 		std::string serverName;
 		Cryptography::HashResult nsdIdentificationHash;
+		Cryptography::CipherKey nsdEncryptionKey;
 		Cryptography::HashResult encryptedRequestIdentificationHash;
 		Cryptography::HybridPublicKey remoteStaticKey;
 		Cryptography::HybridKeypair staticKeys;
@@ -36,6 +38,7 @@ public:
 	struct ServerIdentificationHashData
 	{
 		Cryptography::HashResult hash;
+		std::optional<Cryptography::CipherKey> encryptionKey;
 		uint8_t serverIdx;
 	};
 

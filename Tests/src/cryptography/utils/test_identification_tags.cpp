@@ -568,15 +568,18 @@ TEST(IdentificationTags, TagMapPopulatedForTwoClients_RemoveOneClientTagsAndCons
 	}
 }
 
-TEST(IdentificationTags, HandshakeHash_PopulateIdentificationHashes_HashesMatchRustReferenceValues)
+TEST(IdentificationTags, HandshakeHash_PopulateIdentificationHashes_HashesMatchReferenceValues)
 {
 	Cryptography::HashResult handshakeHash;
 	vectorToArray(hexToBytes("97f087d31d0e863e9e8eae308be7c8460118f11aceb435091d179c7039a2d5fc679c432f0ee39af9f0e0240575b8632394a7206305ab2c199b80e0ddb14eb924"), handshakeHash.raw);
+
 	assertSpansEqual(hexToBytes("fb13ea50c7fee19e4c8bdc8fe1c4d899879d658d9b41e43e22123b563eea5091adf191ab28f2ab5b727327c7459241ec516cbb7e6971712e2d98efe25022a2a7"), Cryptography::IdentificationTagsUtils::generateIdentificationHash(handshakeHash, std::as_bytes(std::span(Protocol::Salts::NsdIdTagSaltString))));
 	assertSpansEqual(hexToBytes("7383cb2e5382aaaf355e8efef01d4d98dcb914e2f20b93c0aa999041ffe848964a0d4d9bd3498e981288e550409bf9f43e06f58293a1b41d9f54f6de71988d92"), Cryptography::IdentificationTagsUtils::generateIdentificationHash(handshakeHash, std::as_bytes(std::span(Protocol::Salts::EncryptedRequestIdTagSaltString))));
 	// wrappers for the above, should result in the same values
 	assertSpansEqual(hexToBytes("fb13ea50c7fee19e4c8bdc8fe1c4d899879d658d9b41e43e22123b563eea5091adf191ab28f2ab5b727327c7459241ec516cbb7e6971712e2d98efe25022a2a7"), PairingUtils::generateNsdIdentificationHash(handshakeHash));
 	assertSpansEqual(hexToBytes("7383cb2e5382aaaf355e8efef01d4d98dcb914e2f20b93c0aa999041ffe848964a0d4d9bd3498e981288e550409bf9f43e06f58293a1b41d9f54f6de71988d92"), PairingUtils::generateEncryptedRequestIdentificationHash(handshakeHash));
+	// should be different from the above (all 3 should be different)
+	assertSpansEqual(hexToBytes("bbb1dc7b8bfc467fa61d31ffe5118e4453efeba2f40419bce1d1a7fc9dea7c8d"), PairingUtils::generatensdEncryptionKey(handshakeHash));
 }
 
 TEST(IdentificationTags, HandshakeHash_GenerateSingleTagForPeriod_TagsMatchRustReferenceValues)

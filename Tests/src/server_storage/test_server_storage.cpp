@@ -40,6 +40,7 @@ protected:
 		ServerConfigStorage::ClientBinding binding;
 		binding.clientName = std::move(clientName);
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 		fillHybridKeypairWithRandomBytes(binding.staticKeys);
@@ -70,6 +71,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 
 	Cryptography::HashResult nsdIdentificationHash{};
 	Cryptography::fillWithRandomBytes(nsdIdentificationHash);
+	Cryptography::CipherKey nsdEncryptionKey{};
+	Cryptography::fillWithRandomBytes(nsdEncryptionKey);
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 
@@ -81,6 +84,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
+		.nsdEncryptionKey = nsdEncryptionKey.clone(),
 		.encryptedRequestIdentificationHash = encryptedRequestIdentificationHash.clone(),
 		.remoteStaticKey = remoteStaticKey.clone(),
 		.staticKeys = staticKeys.clone(),
@@ -95,6 +99,9 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBinding)
 	ASSERT_TRUE(result.has_value());
 
 	EXPECT_EQ(result->clientName, clientName);
+	EXPECT_EQ(result->nsdIdentificationHash, nsdIdentificationHash);
+	EXPECT_EQ(result->nsdEncryptionKey, nsdEncryptionKey);
+	EXPECT_EQ(result->encryptedRequestIdentificationHash, encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
 	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
 	EXPECT_EQ(result->staticKeys.secretKey(), staticKeys.secretKey());
@@ -116,6 +123,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 
 	Cryptography::HashResult nsdIdentificationHash{};
 	Cryptography::fillWithRandomBytes(nsdIdentificationHash);
+	Cryptography::CipherKey nsdEncryptionKey{};
+	Cryptography::fillWithRandomBytes(nsdEncryptionKey);
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
@@ -126,6 +135,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
+		.nsdEncryptionKey = nsdEncryptionKey.clone(),
 		.encryptedRequestIdentificationHash = encryptedRequestIdentificationHash.clone(),
 		.remoteStaticKey = remoteStaticKey.clone(),
 		.staticKeys = staticKeys.clone(),
@@ -140,6 +150,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithNameConflictAndGetIt_Ret
 
 	EXPECT_EQ(result->clientName, "asdf_5");
 	EXPECT_EQ(result->nsdIdentificationHash, nsdIdentificationHash);
+	EXPECT_EQ(result->nsdEncryptionKey, nsdEncryptionKey);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
 	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
@@ -193,6 +204,8 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 
 	Cryptography::HashResult nsdIdentificationHash{};
 	Cryptography::fillWithRandomBytes(nsdIdentificationHash);
+	Cryptography::CipherKey nsdEncryptionKey{};
+	Cryptography::fillWithRandomBytes(nsdEncryptionKey);
 	Cryptography::HashResult encryptedRequestIdentificationHash{};
 	Cryptography::fillWithRandomBytes(encryptedRequestIdentificationHash);
 	std::string clientName = "asdf";
@@ -203,6 +216,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 	ServerConfigStorage::ClientBinding binding{
 		.clientName = clientName,
 		.nsdIdentificationHash = nsdIdentificationHash.clone(),
+		.nsdEncryptionKey = nsdEncryptionKey.clone(),
 		.encryptedRequestIdentificationHash = encryptedRequestIdentificationHash.clone(),
 		.remoteStaticKey = remoteStaticKey.clone(),
 		.staticKeys = staticKeys.clone(),
@@ -217,6 +231,7 @@ TEST_F(ServerStorageTest, Storage_AddConfirmedServerWithComplexNameConflictAndGe
 
 	EXPECT_EQ(result->clientName, "asdf_2");
 	EXPECT_EQ(result->nsdIdentificationHash, nsdIdentificationHash);
+	EXPECT_EQ(result->nsdEncryptionKey, nsdEncryptionKey);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, remoteStaticKey);
 	EXPECT_EQ(result->staticKeys.publicKey(), staticKeys.publicKey());
@@ -449,6 +464,7 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 	const std::optional<ServerConfigStorage::ConnectionIdx> idx1 = configStorage->addConfirmedClientBinding(ServerConfigStorage::ClientBinding{
 		.clientName = binding1.clientName,
 		.nsdIdentificationHash = binding1.nsdIdentificationHash.clone(),
+		.nsdEncryptionKey = binding1.nsdEncryptionKey.clone(),
 		.encryptedRequestIdentificationHash = binding1.encryptedRequestIdentificationHash.clone(),
 		.remoteStaticKey = binding1.remoteStaticKey.clone(),
 		.staticKeys = binding1.staticKeys.clone(),
@@ -456,6 +472,7 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 	const std::optional<ServerConfigStorage::ConnectionIdx> idx2 = configStorage->addConfirmedClientBinding(ServerConfigStorage::ClientBinding{
 		.clientName = binding2.clientName,
 		.nsdIdentificationHash = binding2.nsdIdentificationHash.clone(),
+		.nsdEncryptionKey = binding2.nsdEncryptionKey.clone(),
 		.encryptedRequestIdentificationHash = binding2.encryptedRequestIdentificationHash.clone(),
 		.remoteStaticKey = binding2.remoteStaticKey.clone(),
 		.staticKeys = binding2.staticKeys.clone(),
@@ -474,13 +491,15 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 
 	{
 		std::vector<Cryptography::HashResult> hashes;
+		std::vector<Cryptography::CipherKey> encryptionKeys;
 		std::vector<ServerConfigStorage::ConnectionIdx> ids;
 		size_t numAdded = 0;
 		std::vector<size_t> indicesToRemove;
-		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, hashes, ids, numAdded, indicesToRemove);
+		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove);
 
 		ASSERT_EQ(numAdded, size_t{ 2 });
 		ASSERT_EQ(hashes.size(), size_t{ 2 });
+		ASSERT_EQ(encryptionKeys.size(), size_t{ 2 });
 		ASSERT_EQ(ids.size(), size_t{ 2 });
 		EXPECT_TRUE(indicesToRemove.empty());
 
@@ -492,9 +511,10 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		EXPECT_EQ(*hash2, binding2.nsdIdentificationHash);
 
 		// calling it again with the same input should not add the same clients twice
-		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, hashes, ids, numAdded, indicesToRemove);
+		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove);
 		EXPECT_EQ(numAdded, size_t{ 0 });
 		EXPECT_EQ(hashes.size(), size_t{ 2 });
+		EXPECT_EQ(encryptionKeys.size(), size_t{ 2 });
 		EXPECT_EQ(ids.size(), size_t{ 2 });
 	}
 
@@ -503,7 +523,7 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		std::vector<ServerConfigStorage::ConnectionIdx> ids;
 		size_t numAdded = 0;
 		std::vector<size_t> indicesToRemove;
-		configStorage->updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::EncryptedRequest, hashes, ids, numAdded, indicesToRemove);
+		configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, indicesToRemove);
 
 		ASSERT_EQ(numAdded, size_t{ 2 });
 		ASSERT_EQ(hashes.size(), size_t{ 2 });

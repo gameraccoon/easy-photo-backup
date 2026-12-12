@@ -194,6 +194,7 @@ namespace PairingServiceLogic
 					ServerConfigStorage::ClientBinding{
 						.clientName = std::move(clientName),
 						.nsdIdentificationHash = PairingUtils::generateNsdIdentificationHash(binding->chainingKey),
+						.nsdEncryptionKey = PairingUtils::generatensdEncryptionKey(binding->chainingKey),
 						.encryptedRequestIdentificationHash = PairingUtils::generateEncryptedRequestIdentificationHash(binding->chainingKey),
 						.remoteStaticKey = std::move(binding->remoteStaticKey),
 						.staticKeys = std::move(binding->staticKeys),

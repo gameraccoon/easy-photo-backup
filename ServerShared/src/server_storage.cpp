@@ -7,7 +7,6 @@
 #include <cmath>
 #include <string_view>
 
-#include "common_shared/cryptography/primitives/hybrid_kem_functions.h"
 #include "common_shared/cryptography/utils/random.h"
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
@@ -198,6 +197,7 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 		1
 		+ resolvedClientName.size()
 		+ binding.nsdIdentificationHash.size()
+		+ binding.nsdEncryptionKey.size()
 		+ binding.encryptedRequestIdentificationHash.size()
 		+ binding.remoteStaticKey.size()
 		+ Cryptography::HybridPublicKeySize
@@ -207,6 +207,7 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 
 	if (!serializer.writeShortString(resolvedClientName, "clientName")) { return std::nullopt; }
 	if (!serializer.writeFixedData(binding.nsdIdentificationHash, "nsdIdentificationHash")) { return std::nullopt; }
+	if (!serializer.writeFixedData(binding.nsdEncryptionKey, "nsdEncryptionKey")) { return std::nullopt; }
 	if (!serializer.writeFixedData(binding.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return std::nullopt; }
 	const Cryptography::HybridPublicKey publicKey = binding.staticKeys.publicKey();
 	const Cryptography::HybridSecretKey secretKey = binding.staticKeys.secretKey();
@@ -294,6 +295,7 @@ std::optional<ServerConfigStorage::ClientBinding> ServerConfigStorage::getConfir
 
 	if (!deserializer.readShortString(result.clientName, "clientName")) { return std::nullopt; }
 	if (!deserializer.readFixedData(result.nsdIdentificationHash, "nsdIdentificationHash")) { return std::nullopt; }
+	if (!deserializer.readFixedData(result.nsdEncryptionKey, "nsdEncryptionKey")) { return std::nullopt; }
 	if (!deserializer.readFixedData(result.encryptedRequestIdentificationHash, "encryptedRequestIdentificationHash")) { return std::nullopt; }
 	Cryptography::HybridPublicKey publicKey;
 	Cryptography::HybridSecretKey secretKey;
@@ -380,7 +382,98 @@ bool ServerConfigStorage::hasConfirmedClientBinding(const ConnectionIdx connecti
 	return isFound;
 }
 
-void ServerConfigStorage::updateIdentificationHashes(IdentificationTagType tagType, std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdexesToRemove) noexcept
+void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept
+{
+	assertFatalRelease(inOutHashes.size() == inOutEncryptionKeys.size(), "Logical error: nsd hashes size desynced with encryption keys, this should never happen");
+
+	outNumAdded = 0;
+
+	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ServerStorageInternal::ConfirmedDatabaseName);
+	if (wrapper.isError())
+	{
+		return;
+	}
+
+	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(wrapper->transaction, wrapper->database);
+	if (cursor.isError())
+	{
+		return;
+	}
+
+	std::vector<uint32_t> existingKeys;
+	const size_t initialSize = inOutHashes.size();
+
+	Lmdb::ReturnCode returnCode = cursor->first();
+	if (returnCode == Lmdb::ReturnCode::Success)
+	{
+		Lmdb::Result<Lmdb::CursorDataView> view = cursor->viewCurrent();
+		while (view.isValid())
+		{
+			if (view->key.size() == sizeof(ConnectionIdx)) [[likely]]
+			{
+				// the keys are sorted asc (big endian serialization => lexicographical byte sorting)
+				const ConnectionIdx currentIndex = Serialization::readUint32(view->key);
+				existingKeys.push_back(currentIndex);
+
+				if (std::find(inOutIds.begin(), inOutIds.end(), currentIndex) == inOutIds.end())
+				{
+					inOutHashes.emplace_back();
+					inOutEncryptionKeys.emplace_back();
+					inOutIds.push_back(currentIndex);
+
+					Serialization::GenericDeserializationWrapper deserializer{ view->value };
+
+					if (!deserializer.skipShortString("clientName"))
+					{
+						inOutHashes.pop_back();
+						inOutEncryptionKeys.pop_back();
+						inOutIds.pop_back();
+						break;
+					}
+					if (!deserializer.readFixedData(inOutHashes.back(), "nsdIdentificationHash"))
+					{
+						inOutHashes.pop_back();
+						inOutEncryptionKeys.pop_back();
+						inOutIds.pop_back();
+						break;
+					}
+					if (!deserializer.readFixedData(inOutEncryptionKeys.back(), "nsdEncryptionKey"))
+					{
+						inOutHashes.pop_back();
+						inOutEncryptionKeys.pop_back();
+						inOutIds.pop_back();
+						break;
+					}
+
+					++outNumAdded;
+				}
+			}
+			else
+			{
+				reportDebugError("Unexpected key size {}", view->key.size());
+			}
+
+			if (cursor->next() != Lmdb::ReturnCode::Success) [[unlikely]]
+			{
+				break;
+			}
+			view = cursor->viewCurrent();
+		}
+	}
+
+	for (size_t i = 0; i < initialSize; ++i)
+	{
+		if (std::find(existingKeys.begin(), existingKeys.end(), inOutIds[i]) == existingKeys.end())
+		{
+			if (std::find(inOutIdicesToRemove.begin(), inOutIdicesToRemove.end(), inOutIds[i]) == inOutIdicesToRemove.end())
+			{
+				inOutIdicesToRemove.push_back(i);
+			}
+		}
+	}
+}
+
+void ServerConfigStorage::updateEncryptedRequestsIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept
 {
 	outNumAdded = 0;
 
@@ -424,29 +517,23 @@ void ServerConfigStorage::updateIdentificationHashes(IdentificationTagType tagTy
 						inOutIds.pop_back();
 						break;
 					}
-					if (tagType == IdentificationTagType::Nsd)
+					if (!deserializer.skipBytes(Cryptography::HASHLEN))
 					{
-						if (!deserializer.readFixedData(inOutHashes.back(), "nsdIdentificationHash"))
-						{
-							inOutHashes.pop_back();
-							inOutIds.pop_back();
-							break;
-						}
+						inOutHashes.pop_back();
+						inOutIds.pop_back();
+						break;
 					}
-					else
+					if (!deserializer.skipBytes(Cryptography::CipherKeySize))
 					{
-						if (!deserializer.skipBytes(Cryptography::HASHLEN))
-						{
-							inOutHashes.pop_back();
-							inOutIds.pop_back();
-							break;
-						}
-						if (!deserializer.readFixedData(inOutHashes.back(), "encryptedRequestIdentificationHash"))
-						{
-							inOutHashes.pop_back();
-							inOutIds.pop_back();
-							break;
-						}
+						inOutHashes.pop_back();
+						inOutIds.pop_back();
+						break;
+					}
+					if (!deserializer.readFixedData(inOutHashes.back(), "encryptedRequestIdentificationHash"))
+					{
+						inOutHashes.pop_back();
+						inOutIds.pop_back();
+						break;
 					}
 
 					++outNumAdded;
@@ -469,9 +556,9 @@ void ServerConfigStorage::updateIdentificationHashes(IdentificationTagType tagTy
 	{
 		if (std::find(existingKeys.begin(), existingKeys.end(), inOutIds[i]) == existingKeys.end())
 		{
-			if (std::find(inOutIdexesToRemove.begin(), inOutIdexesToRemove.end(), inOutIds[i]) == inOutIdexesToRemove.end())
+			if (std::find(inOutIdicesToRemove.begin(), inOutIdicesToRemove.end(), inOutIds[i]) == inOutIdicesToRemove.end())
 			{
-				inOutIdexesToRemove.push_back(i);
+				inOutIdicesToRemove.push_back(i);
 			}
 		}
 	}

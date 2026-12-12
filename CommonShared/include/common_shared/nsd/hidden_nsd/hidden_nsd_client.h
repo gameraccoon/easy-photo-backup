@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "common_shared/cryptography/types/cipher_types.h"
 #include "common_shared/cryptography/types/hash_types.h"
 #include "common_shared/network/utils.h"
 #include "common_shared/nsd/nsd_utils.h"
@@ -17,6 +18,7 @@ namespace HiddenNsdClient
 	struct NsdServerData
 	{
 		Cryptography::HashResult hash;
+		Cryptography::CipherKey encryptionKey;
 		int keyIndexInPeriod;
 	};
 

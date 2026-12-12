@@ -9,10 +9,10 @@ namespace ServerShared
 {
 	HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage)
 	{
-		return [&configStorage](int32_t currentPeriodIndex, std::vector<Cryptography::HashResult>& clientHashes, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+		return [&configStorage](int32_t currentPeriodIndex, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
 			std::vector<size_t> indicesToRemove;
 			size_t numAdded;
-			configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, clientHashes, clientIndices, numAdded, indicesToRemove);
+			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientIndices, numAdded, indicesToRemove);
 
 			const int32_t firstPeriodIndexToPopulate = currentPeriodIndex - 1;
 			const int32_t lastPeriodIndexToPopulate = currentPeriodIndex + 1;
@@ -33,8 +33,8 @@ namespace ServerShared
 
 	HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage)
 	{
-		return [&configStorage](HiddenNsdServer::ClientHashes& clientHashes, HiddenNsdServer::ClientHashIds& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
-			configStorage.updateIdentificationHashes(ServerConfigStorage::IdentificationTagType::Nsd, clientHashes, clientIndices, outNumClientsAdded, clientsToRemove);
+		return [&configStorage](HiddenNsdServer::ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, HiddenNsdServer::ClientHashIds& clientIndices, size_t& outNumClientsAdded, std::vector<size_t>& clientsToRemove) {
+			configStorage.updateNsdIdentificationHashes(clientHashes, encryptionKeys, clientIndices, outNumClientsAdded, clientsToRemove);
 		};
 	}
 } // namespace ServerShared

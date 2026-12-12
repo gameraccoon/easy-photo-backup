@@ -34,6 +34,7 @@ protected:
 		ClientConfigStorage::ServerBinding binding;
 		binding.serverName = std::move(serverName);
 		Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+		Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 		Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 		fillHybridKeypairWithRandomBytes(binding.staticKeys);
@@ -69,6 +70,7 @@ TEST_F(ClientConfigStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBin
 	ClientConfigStorage::ServerBinding binding;
 	binding.serverName = "asdf";
 	Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+	Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 	Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 	fillHybridKeypairWithRandomBytes(binding.staticKeys);
@@ -83,6 +85,7 @@ TEST_F(ClientConfigStorageTest, Storage_AddConfirmedServerAndGetIt_ReturnsTheBin
 	EXPECT_EQ(result->serverIdx, uint8_t(0));
 	EXPECT_EQ(result->serverName, binding.serverName);
 	EXPECT_EQ(result->nsdIdentificationHash, binding.nsdIdentificationHash);
+	EXPECT_EQ(result->nsdEncryptionKey, binding.nsdEncryptionKey);
 	EXPECT_EQ(result->encryptedRequestIdentificationHash, binding.encryptedRequestIdentificationHash);
 	EXPECT_EQ(result->remoteStaticKey, binding.remoteStaticKey);
 	EXPECT_EQ(result->staticKeys.publicKey(), binding.staticKeys.publicKey());
@@ -100,6 +103,7 @@ TEST_F(ClientConfigStorageTest, Storage_RemoveExistingConfirmedBindingAndGetIt_R
 	ClientConfigStorage::ServerBinding binding;
 	binding.serverName = "asdf";
 	Cryptography::fillWithRandomBytes(binding.nsdIdentificationHash);
+	Cryptography::fillWithRandomBytes(binding.nsdEncryptionKey);
 	Cryptography::fillWithRandomBytes(binding.encryptedRequestIdentificationHash);
 	Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 	fillHybridKeypairWithRandomBytes(binding.staticKeys);
@@ -203,6 +207,8 @@ TEST_F(ClientConfigStorageTest, Storage_AddServer_GetAllIdentificationHashes_Ret
 		ASSERT_EQ(hashes.size(), size_t{ 1 });
 		EXPECT_EQ(hashes[0].serverIdx, storedBinding->serverIdx);
 		EXPECT_EQ(hashes[0].hash, binding.nsdIdentificationHash);
+		ASSERT_TRUE(hashes[0].encryptionKey.has_value());
+		EXPECT_EQ(*hashes[0].encryptionKey, binding.nsdEncryptionKey);
 	}
 
 	{
@@ -212,5 +218,6 @@ TEST_F(ClientConfigStorageTest, Storage_AddServer_GetAllIdentificationHashes_Ret
 		ASSERT_EQ(hashes.size(), size_t{ 1 });
 		EXPECT_EQ(hashes[0].serverIdx, storedBinding->serverIdx);
 		EXPECT_EQ(hashes[0].hash, binding.encryptedRequestIdentificationHash);
+		EXPECT_FALSE(hashes[0].encryptionKey.has_value());
 	}
 }

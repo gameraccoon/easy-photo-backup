@@ -105,9 +105,9 @@ TEST_F(NsdServerValidationTest, TooBigExtraData_SetUpHiddenNsdListenServer_Retur
 	const Network::RawSocket socket = mocks.openListenServerSocket("10.101.1.2");
 	const std::vector<std::byte> extraData(65531);
 
-	auto initHashesAndTagsFn = [](int32_t /*lastPeriodIndex*/, HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, Cryptography::IdentificationTagMap& /*tagMap*/) {
+	auto initHashesAndTagsFn = [](int32_t /*lastPeriodIndex*/, HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, Cryptography::IdentificationTagMap& /*tagMap*/) {
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
 	};
 	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload& /*tagPayload*/) {
 	};
