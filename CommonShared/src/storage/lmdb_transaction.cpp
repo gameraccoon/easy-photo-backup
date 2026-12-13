@@ -10,37 +10,16 @@
 
 namespace Lmdb
 {
-	Transaction::Transaction(MDB_txn* mdbTransaction) noexcept
-		: mMdbTransaction(mdbTransaction)
-	{
-	}
-
-	Transaction::~Transaction() noexcept
-	{
-		if (mMdbTransaction)
-		{
-			mdb_txn_abort(mMdbTransaction);
-		}
-	}
-
-	Transaction::Transaction(Transaction&& other) noexcept
-		: Transaction(other.mMdbTransaction)
-	{
-		other.mMdbTransaction = nullptr;
-	}
-
-	Transaction& Transaction::operator=(Transaction&& other) noexcept
-	{
-		mMdbTransaction = other.mMdbTransaction;
-		other.mMdbTransaction = nullptr;
-		return *this;
-	}
-
 	MDB_txn* Transaction::consumeRaw() noexcept
 	{
 		MDB_txn* result = mMdbTransaction;
 		mMdbTransaction = nullptr;
 		return result;
+	}
+
+	void Transaction::abortTransactionUnchecked() noexcept
+	{
+		mdb_txn_abort(mMdbTransaction);
 	}
 
 	ReadWriteTransaction::ReadWriteTransaction(MDB_txn* mdbTransaction) noexcept

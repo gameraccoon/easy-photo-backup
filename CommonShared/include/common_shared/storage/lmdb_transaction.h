@@ -12,21 +12,45 @@ namespace Lmdb
 	class Transaction
 	{
 	public:
-		virtual ~Transaction() noexcept;
+		// inlining these, since they are called a lot
+		virtual ~Transaction() noexcept
+		{
+			if (mMdbTransaction)
+			{
+				abortTransactionUnchecked();
+			}
+		}
 
 		Transaction(const Transaction&) = delete;
 		Transaction& operator=(const Transaction&) = delete;
-		Transaction(Transaction&&) noexcept;
-		Transaction& operator=(Transaction&&) noexcept;
+
+		Transaction(Transaction&& other) noexcept
+			: Transaction(other.mMdbTransaction)
+		{
+			other.mMdbTransaction = nullptr;
+		}
+
+		Transaction& operator=(Transaction&& other) noexcept
+		{
+			mMdbTransaction = other.mMdbTransaction;
+			other.mMdbTransaction = nullptr;
+			return *this;
+		}
 
 		[[nodiscard]] bool isValid() const noexcept { return mMdbTransaction != nullptr; }
 		[[nodiscard]] MDB_txn* getRaw() noexcept { return mMdbTransaction; }
 		[[nodiscard]] MDB_txn* consumeRaw() noexcept;
 
 	protected:
-		Transaction(MDB_txn* mdbTransaction) noexcept;
+		Transaction(MDB_txn* mdbTransaction) noexcept
+			: mMdbTransaction(mdbTransaction)
+		{
+		}
+
 		// hack to ensure Transaction can't be instantiated by itself
 		virtual void makeMeAbstract() const noexcept = 0;
+
+		void abortTransactionUnchecked() noexcept;
 
 	protected:
 		MDB_txn* mMdbTransaction;

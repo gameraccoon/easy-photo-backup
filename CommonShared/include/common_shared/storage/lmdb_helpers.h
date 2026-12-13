@@ -22,15 +22,15 @@ namespace Lmdb
 		ReadWriteTransaction transaction;
 		ReadWriteDatabase database;
 
-		ReturnCode commitTransaction(ReadWriteCursor&& cursor) noexcept;
-		ReturnCode commitTransaction(ReadOnlyCursor&& cursor) noexcept;
-		ReturnCode commitTransactionNoCursors() noexcept;
+		[[nodiscard]] ReturnCode commitTransaction(ReadWriteCursor&& cursor) noexcept;
+		[[nodiscard]] ReturnCode commitTransaction(ReadOnlyCursor&& cursor) noexcept;
+		[[nodiscard]] ReturnCode commitTransactionNoCursors() noexcept;
 	};
 
 	[[nodiscard]] Result<ReadOnlySingleDbWrapper> openReadOnlySingleDbTransaction(Environment& environment, std::zstring_view dbName) noexcept;
 	[[nodiscard]] Result<ReadWriteSingleDbWrapper> openReadWriteSingleDbTransaction(ReadWriteEnvironment& environment, std::zstring_view dbName) noexcept;
 
-	ReturnCode readAllDbRecords(ReadOnlyTransaction& transaction, ReadOnlyDatabase& database, auto readFn) noexcept
+	[[nodiscard]] ReturnCode readAllDbRecords(ReadOnlyTransaction& transaction, ReadOnlyDatabase& database, auto readFn) noexcept
 	{
 		Result<ReadOnlyCursor> cursorRes = ReadOnlyCursor::open(transaction, database);
 		if (cursorRes.isError())
@@ -60,7 +60,7 @@ namespace Lmdb
 		return ReturnCode::Success;
 	}
 
-	ReturnCode ReadOnlySingleDbWrapper::readAllDbRecords(auto readFn) noexcept
+	[[nodiscard]] ReturnCode ReadOnlySingleDbWrapper::readAllDbRecords(auto readFn) noexcept
 	{
 		return ::Lmdb::readAllDbRecords(transaction, database, readFn);
 	}
