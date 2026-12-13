@@ -9,6 +9,7 @@ on:
       - README.md
       - LICENSE
       - CONTRIBUTING.md
+      - DESIGN-DOCUMENT.md
       - .gitignore
       - "platforms/**"
       - ".github/**"
