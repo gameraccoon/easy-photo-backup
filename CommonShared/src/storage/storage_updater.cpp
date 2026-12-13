@@ -179,7 +179,7 @@ bool StorageUpdater::updateStorage(Lmdb::ReadWriteEnvironment& environment) noex
 			// first, clear the cursors, then close the transaction, which will abort it
 			result.usedCursors.clear();
 			result.transaction.reset();
-			// return false;
+			return false;
 		}
 	}
 

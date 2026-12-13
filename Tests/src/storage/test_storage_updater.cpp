@@ -117,10 +117,10 @@ protected:
 
 		std::array<std::byte, 2> value;
 		Serialization::writeUint16(value[0], value[1], static_cast<uint16_t>(newValue));
-		// if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
-		// {
-		// 	FAIL() << "Could not set test value";
-		// }
+		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
+		{
+			FAIL() << "Could not set test value";
+		}
 
 		Lmdb::ReturnCode returnCode = wrapper->commitTransactionNoCursors();
 		if (returnCode != Lmdb::ReturnCode::Success)
