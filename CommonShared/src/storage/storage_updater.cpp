@@ -4,6 +4,7 @@
 #include "common_shared/storage/storage_updater.h"
 
 #include <algorithm>
+#include <array>
 
 #include "common_shared/debug/assert.h"
 #include "common_shared/serialization/number_serialization.h"
@@ -68,6 +69,7 @@ StorageUpdater::UpdateResult StorageUpdater::UpdateResult::failureWithTransactio
 void StorageUpdater::registerInitialVersion(VersionType versionNumber) noexcept
 {
 	assertFatalRelease(mUpdateFunctions.empty() && mLatestVersion == InvalidVersion, "Logical error: we are trying to set initial version twice, or after we registered other updaters");
+	debugAssert(versionNumber != InvalidVersion, "Logical error: the invalid version value is reserved and can't be used as a real version");
 
 	mUpdateFunctions.emplace_back(versionNumber, nullptr);
 	mLatestVersion = versionNumber;
@@ -77,6 +79,11 @@ void StorageUpdater::registerUpdateFunction(VersionType versionNumber, UpdateFun
 {
 	assertFatalRelease(!mUpdateFunctions.empty() && mLatestVersion != InvalidVersion, "Logical error: we are trying register an updater before we set the initial version");
 	assertFatalRelease(function != nullptr, "Logical error: trying to register an empty updater function");
+	debugAssert(versionNumber != InvalidVersion, "Logical error: the invalid version value is reserved and can't be used as a real version");
+	debugAssert(
+		std::none_of(mUpdateFunctions.begin(), mUpdateFunctions.end(), [versionNumber](const auto& update) { return update.first == versionNumber; }),
+		"Logical error: trying to register two updaters for the same version"
+	);
 
 	mUpdateFunctions.emplace_back(versionNumber, function);
 	mLatestVersion = versionNumber;

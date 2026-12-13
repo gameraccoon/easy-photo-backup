@@ -1,10 +1,18 @@
 // Copyright (C) Pavel Grebnev 2026
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <string_view>
+#include <utility>
+
 #include <gtest/gtest.h>
 
 #include "common_shared/serialization/number_serialization.h"
 #include "common_shared/storage/lmdb_cleanup.h"
+#include "common_shared/storage/lmdb_cursor.h"
 #include "common_shared/storage/lmdb_database.h"
 #include "common_shared/storage/lmdb_environment.h"
 #include "common_shared/storage/lmdb_helpers.h"
@@ -155,6 +163,85 @@ protected:
 		EXPECT_EQ(readBytes, size_t(2));
 		return Serialization::readUint16(value[0], value[1]);
 	}
+
+	static StorageUpdater::UpdateResult writeTestValue(Lmdb::ReadWriteEnvironment& environment, uint16_t newValue, bool reportSuccess)
+	{
+		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(environment, "test_db");
+		if (wrapper.isError()) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithoutTransaction();
+		}
+
+		std::array<std::byte, 2> value;
+		Serialization::writeUint16(value[0], value[1], newValue);
+		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
+		}
+
+		if (!reportSuccess)
+		{
+			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
+		}
+		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+	}
+
+	static StorageUpdater::UpdateResult updateTestValue(Lmdb::ReadWriteEnvironment& environment, auto makeNewValue)
+	{
+		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(environment, "test_db");
+		if (wrapper.isError()) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithoutTransaction();
+		}
+
+		std::array<std::byte, 2> value;
+		size_t readBytes;
+		if (wrapper->database.get(TEST_KEY, value, readBytes) != Lmdb::ReturnCode::Success || readBytes != value.size()) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
+		}
+
+		const uint16_t newValue = makeNewValue(Serialization::readUint16(value[0], value[1]));
+		Serialization::writeUint16(value[0], value[1], newValue);
+		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
+		}
+
+		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+	}
+
+	static StorageUpdater::UpdateResult writeTestValueWithCursor(Lmdb::ReadWriteEnvironment& environment, uint16_t newValue, bool reportSuccess)
+	{
+		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(environment, "test_db");
+		if (wrapper.isError()) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithoutTransaction();
+		}
+
+		Lmdb::Result<Lmdb::ReadWriteCursor> cursor = Lmdb::ReadWriteCursor::open(wrapper->transaction, wrapper->database);
+		if (cursor.isError()) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
+		}
+
+		std::array<std::byte, 2> value;
+		Serialization::writeUint16(value[0], value[1], newValue);
+		if (cursor->jumpToKey(TEST_KEY) != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransactionAndRwCursor(std::move(wrapper->transaction), cursor.consumeResult());
+		}
+		if (cursor->setValue(TEST_KEY, value) != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			return StorageUpdater::UpdateResult::failureWithTransactionAndRwCursor(std::move(wrapper->transaction), cursor.consumeResult());
+		}
+
+		if (!reportSuccess)
+		{
+			return StorageUpdater::UpdateResult::failureWithTransactionAndRwCursor(std::move(wrapper->transaction), cursor.consumeResult());
+		}
+		return StorageUpdater::UpdateResult::successWithTransactionAndRwCursor(std::move(wrapper->transaction), cursor.consumeResult());
+	}
 };
 
 TEST_F(StorageUpdaterTest, StorageWithoutVersionDb_RunThroughUpdater_Fails)
@@ -170,7 +257,7 @@ TEST_F(StorageUpdaterTest, StorageWithoutVersionDb_RunThroughUpdater_Fails)
 	EXPECT_FALSE(updater.updateStorage(*env));
 }
 
-TEST_F(StorageUpdaterTest, StorageWithLatestVersionAndAlsoInitial_RunThroughUpdater_Fails)
+TEST_F(StorageUpdaterTest, StorageWithLatestVersionAndAlsoInitial_RunThroughUpdater_Succeeds)
 {
 	auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
 	if (env.isError())
@@ -208,15 +295,16 @@ TEST_F(StorageUpdaterTest, StorageWithLatestVersionWhileHavingUpdaters_RunThroug
 		FAIL() << "Could not open test environment";
 	}
 	setStorageVersion(1);
+	setTestValue(10);
 	StorageUpdater updater;
 	updater.registerInitialVersion(0);
 	updater.registerUpdateFunction(1, [](auto& env) {
-		Lmdb::Result<Lmdb::ReadWriteTransaction> txn = Lmdb::ReadWriteTransaction::create(env);
-		return StorageUpdater::UpdateResult::successWithTransaction(txn.consumeResult());
+		return writeTestValue(env, 20, true);
 	});
 
 	EXPECT_TRUE(updater.updateStorage(*env));
 
+	EXPECT_EQ(getTestValue(), 10);
 	EXPECT_EQ(getStorageVersion(), 1);
 }
 
@@ -231,20 +319,7 @@ TEST_F(StorageUpdaterTest, StorageWithInitialVersionAndOneUpdater_RunThroughUpda
 	StorageUpdater updater;
 	updater.registerInitialVersion(0);
 	updater.registerUpdateFunction(1, [](auto& env) {
-		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(env, "test_db");
-		if (wrapper.isError()) [[unlikely]]
-		{
-			return StorageUpdater::UpdateResult::failureWithoutTransaction();
-		}
-
-		std::array<std::byte, 2> value;
-		Serialization::writeUint16(value[0], value[1], 10);
-		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-
-		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+		return writeTestValue(env, 10, true);
 	});
 
 	EXPECT_TRUE(updater.updateStorage(*env));
@@ -265,68 +340,107 @@ TEST_F(StorageUpdaterTest, StorageWithVersionInTheMiddleAndMultipleUpdaters_RunT
 	StorageUpdater updater;
 	updater.registerInitialVersion(2);
 	updater.registerUpdateFunction(3, [](auto& env) {
-		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(env, "test_db");
-		if (wrapper.isError()) [[unlikely]]
-		{
-			return StorageUpdater::UpdateResult::failureWithoutTransaction();
-		}
-
-		std::array<std::byte, 2> value;
-		Serialization::writeUint16(value[0], value[1], 1);
-		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-
-		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+		return writeTestValue(env, 1, true);
 	});
 	updater.registerUpdateFunction(4, [](auto& env) {
-		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(env, "test_db");
-		if (wrapper.isError()) [[unlikely]]
-		{
-			return StorageUpdater::UpdateResult::failureWithoutTransaction();
-		}
-
-		std::array<std::byte, 2> value;
-		size_t readBytes;
-		if (wrapper->database.get(TEST_KEY, value, readBytes) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-		const uint16_t v = Serialization::readUint16(value[0], value[1]);
-		Serialization::writeUint16(value[0], value[1], v * 2);
-		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-
-		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+		return updateTestValue(env, [](uint16_t value) { return static_cast<uint16_t>(value * 2); });
 	});
 	updater.registerUpdateFunction(5, [](auto& env) {
-		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(env, "test_db");
-		if (wrapper.isError()) [[unlikely]]
-		{
-			return StorageUpdater::UpdateResult::failureWithoutTransaction();
-		}
-
-		std::array<std::byte, 2> value;
-		size_t readBytes;
-		if (wrapper->database.get(TEST_KEY, value, readBytes) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-		const uint16_t v = Serialization::readUint16(value[0], value[1]);
-		Serialization::writeUint16(value[0], value[1], v * 3);
-		if (wrapper->database.put(TEST_KEY, value) != Lmdb::ReturnCode::Success)
-		{
-			return StorageUpdater::UpdateResult::failureWithTransaction(std::move(wrapper->transaction));
-		}
-
-		return StorageUpdater::UpdateResult::successWithTransaction(std::move(wrapper->transaction));
+		return updateTestValue(env, [](uint16_t value) { return static_cast<uint16_t>(value * 3); });
 	});
 
 	EXPECT_TRUE(updater.updateStorage(*env));
 
 	EXPECT_EQ(getTestValue(), 60);
 	EXPECT_EQ(getStorageVersion(), 5);
+}
+
+TEST_F(StorageUpdaterTest, StorageWithUnknownVersion_RunThroughUpdater_FailsWithoutChangingAnything)
+{
+	auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
+	if (env.isError())
+	{
+		FAIL() << "Could not open test environment";
+	}
+	setStorageVersion(5);
+	setTestValue(10);
+	StorageUpdater updater;
+	updater.registerInitialVersion(0);
+	updater.registerUpdateFunction(1, [](auto& env) {
+		return writeTestValue(env, 20, true);
+	});
+
+	EXPECT_FALSE(updater.updateStorage(*env));
+
+	EXPECT_EQ(getTestValue(), 10);
+	EXPECT_EQ(getStorageVersion(), 5);
+}
+
+TEST_F(StorageUpdaterTest, StorageWithFailedUpdater_RunThroughUpdater_StopsChainAndKeepsLastSuccessfulStep)
+{
+	auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
+	if (env.isError())
+	{
+		FAIL() << "Could not open test environment";
+	}
+	setStorageVersion(0);
+	setTestValue(10);
+	StorageUpdater updater;
+	updater.registerInitialVersion(0);
+	updater.registerUpdateFunction(1, [](auto& env) {
+		return writeTestValue(env, 20, true);
+	});
+	updater.registerUpdateFunction(2, [](auto& env) {
+		return writeTestValue(env, 30, false);
+	});
+	updater.registerUpdateFunction(3, [](auto& env) {
+		return writeTestValue(env, 40, true);
+	});
+
+	EXPECT_FALSE(updater.updateStorage(*env));
+
+	EXPECT_EQ(getTestValue(), 20);
+	EXPECT_EQ(getStorageVersion(), 1);
+}
+
+TEST_F(StorageUpdaterTest, StorageWithCursorUpdater_RunThroughUpdater_CommitsCursorChanges)
+{
+	auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
+	if (env.isError())
+	{
+		FAIL() << "Could not open test environment";
+	}
+	setStorageVersion(0);
+	setTestValue(10);
+	StorageUpdater updater;
+	updater.registerInitialVersion(0);
+	updater.registerUpdateFunction(1, [](auto& env) {
+		return writeTestValueWithCursor(env, 42, true);
+	});
+
+	EXPECT_TRUE(updater.updateStorage(*env));
+
+	EXPECT_EQ(getTestValue(), 42);
+	EXPECT_EQ(getStorageVersion(), 1);
+}
+
+TEST_F(StorageUpdaterTest, StorageWithFailingCursorUpdater_RunThroughUpdater_AbortsCursorChanges)
+{
+	auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
+	if (env.isError())
+	{
+		FAIL() << "Could not open test environment";
+	}
+	setStorageVersion(0);
+	setTestValue(10);
+	StorageUpdater updater;
+	updater.registerInitialVersion(0);
+	updater.registerUpdateFunction(1, [](auto& env) {
+		return writeTestValueWithCursor(env, 42, false);
+	});
+
+	EXPECT_FALSE(updater.updateStorage(*env));
+
+	EXPECT_EQ(getTestValue(), 10);
+	EXPECT_EQ(getStorageVersion(), 0);
 }

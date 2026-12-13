@@ -13,7 +13,7 @@
 
 // The class assumes that the LMDB Environment that is being updated contains a named database
 // called 'version' which contains only one record with a one byte key 0x00 that contains
-// a 4 byte number as a key.
+// a 4 byte number as a value.
 // The number typically only grows with time, but this is not a technical requirement.
 class StorageUpdater
 {
@@ -51,8 +51,8 @@ public:
 
 	// the version will be read, then every updater after the version will be applied
 	// (not necessary following version numbers, read above)
-	// returns true if successfully updated to the latest version (or already was ont the latest version)
-	// returns false if any error occured
+	// returns true if successfully updated to the latest version (or already was on the latest version)
+	// returns false if any error occurred
 	[[nodiscard]] bool updateStorage(Lmdb::ReadWriteEnvironment&) noexcept;
 
 private:
