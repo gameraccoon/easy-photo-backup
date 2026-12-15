@@ -27,4 +27,4 @@ namespace ClientStorageVersioning
 		// new updaters go above this line
 		return updater;
 	}
-}
+} // namespace ClientStorageVersioning

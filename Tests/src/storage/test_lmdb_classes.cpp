@@ -100,7 +100,7 @@ TEST(LmdbEnvironmentVersioningTest, ReadOnlyEnvironment_MissingVersionRecord_Ret
 		ASSERT_TRUE(txn.isValid());
 		auto db = Lmdb::ReadWriteDatabase::open(*txn, "version");
 		ASSERT_TRUE(db.isValid());
-		ASSERT_EQ(Lmdb::ReturnCode::Success, db->deleteKey(std::array<std::byte, 1>{std::byte(0x00)}));
+		ASSERT_EQ(Lmdb::ReturnCode::Success, db->deleteKey(std::array<std::byte, 1>{ std::byte(0x00) }));
 		ASSERT_EQ(Lmdb::ReturnCode::Success, Lmdb::commitTransactionNoCursors(std::move(*txn)));
 	}
 
@@ -126,7 +126,7 @@ TEST(LmdbEnvironmentVersioningTest, ReadWriteEnvironment_MissingVersionRecord_Re
 		ASSERT_TRUE(txn.isValid());
 		auto db = Lmdb::ReadWriteDatabase::open(*txn, "version");
 		ASSERT_TRUE(db.isValid());
-		ASSERT_EQ(Lmdb::ReturnCode::Success, db->deleteKey(std::array<std::byte, 1>{std::byte(0x00)}));
+		ASSERT_EQ(Lmdb::ReturnCode::Success, db->deleteKey(std::array<std::byte, 1>{ std::byte(0x00) }));
 		ASSERT_EQ(Lmdb::ReturnCode::Success, Lmdb::commitTransactionNoCursors(std::move(*txn)));
 	}
 
@@ -154,8 +154,8 @@ TEST(LmdbEnvironmentVersioningTest, ReadWriteEnvironment_OlderVersion_RunsUpdate
 		ASSERT_TRUE(txn.isValid());
 		auto db = Lmdb::ReadWriteDatabase::open(*txn, "test_db");
 		ASSERT_TRUE(db.isValid());
-		std::array<std::byte, 1> key{std::byte(0x42)};
-		std::array<std::byte, 1> value{std::byte(0x01)};
+		std::array<std::byte, 1> key{ std::byte(0x42) };
+		std::array<std::byte, 1> value{ std::byte(0x01) };
 		ASSERT_EQ(Lmdb::ReturnCode::Success, db->put(key, value));
 		ASSERT_EQ(Lmdb::ReturnCode::Success, Lmdb::commitTransactionNoCursors(std::move(*txn)));
 	}
@@ -164,12 +164,21 @@ TEST(LmdbEnvironmentVersioningTest, ReadWriteEnvironment_OlderVersion_RunsUpdate
 	updater.registerInitialVersion(0);
 	updater.registerUpdateFunction(1, [](Lmdb::ReadWriteEnvironment& environment) -> Lmdb::StorageUpdater::UpdateResult {
 		auto txn = Lmdb::ReadWriteTransaction::create(environment);
-		if (txn.isError()) return Lmdb::StorageUpdater::UpdateResult::failureWithoutTransaction();
+		if (txn.isError())
+		{
+			return Lmdb::StorageUpdater::UpdateResult::failureWithoutTransaction();
+		}
 		auto db = Lmdb::ReadWriteDatabase::open(*txn, "test_db");
-		if (db.isError()) return Lmdb::StorageUpdater::UpdateResult::failureWithTransaction(std::move(*txn));
-		std::array<std::byte, 1> key{std::byte(0x42)};
-		std::array<std::byte, 1> value{std::byte(0x02)};
-		if (db->put(key, value) != Lmdb::ReturnCode::Success) return Lmdb::StorageUpdater::UpdateResult::failureWithTransaction(std::move(*txn));
+		if (db.isError())
+		{
+			return Lmdb::StorageUpdater::UpdateResult::failureWithTransaction(std::move(*txn));
+		}
+		std::array<std::byte, 1> key{ std::byte(0x42) };
+		std::array<std::byte, 1> value{ std::byte(0x02) };
+		if (db->put(key, value) != Lmdb::ReturnCode::Success)
+		{
+			return Lmdb::StorageUpdater::UpdateResult::failureWithTransaction(std::move(*txn));
+		}
 		return Lmdb::StorageUpdater::UpdateResult::successWithTransaction(std::move(*txn));
 	});
 
@@ -183,7 +192,7 @@ TEST(LmdbEnvironmentVersioningTest, ReadWriteEnvironment_OlderVersion_RunsUpdate
 	ASSERT_TRUE(db.isValid());
 	std::array<std::byte, 1> out{};
 	size_t readBytes = 0;
-	ASSERT_EQ(Lmdb::ReturnCode::Success, db->get(std::array<std::byte, 1>{std::byte(0x42)}, out, readBytes));
+	ASSERT_EQ(Lmdb::ReturnCode::Success, db->get(std::array<std::byte, 1>{ std::byte(0x42) }, out, readBytes));
 	ASSERT_EQ(readBytes, 1u);
 	EXPECT_EQ(out[0], std::byte(0x02));
 
