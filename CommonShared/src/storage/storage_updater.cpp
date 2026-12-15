@@ -114,7 +114,7 @@ namespace Lmdb
 		VersionType currentVersion = tryReadVersion(environment);
 		if (currentVersion == InvalidVersion)
 		{
-			return true;
+			return false;
 		}
 
 		if (currentVersion == mLatestVersion)
