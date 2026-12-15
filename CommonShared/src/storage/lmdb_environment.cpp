@@ -101,7 +101,7 @@ namespace Lmdb
 		return ReturnCode::Success;
 	}
 
-	Result<ReadOnlyEnvironment> ReadOnlyEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases, uint16_t storageVersion) noexcept
+	Result<ReadOnlyEnvironment> ReadOnlyEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases, uint32_t storageVersion) noexcept
 	{
 		MDB_env* mdbEnvironment;
 		const ReturnCode returnCode = openEnvironmentGeneric(path, maxNamedDatabases, true, mdbEnvironment);

@@ -40,7 +40,7 @@ namespace Lmdb
 	class ReadOnlyEnvironment : public Environment
 	{
 	public:
-		[[nodiscard]] static Result<ReadOnlyEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, uint16_t storageVersion) noexcept;
+		[[nodiscard]] static Result<ReadOnlyEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, uint32_t storageVersion) noexcept;
 
 	protected:
 		void makeMeAbstract() const noexcept override {}
