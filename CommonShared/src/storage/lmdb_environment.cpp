@@ -137,9 +137,10 @@ namespace Lmdb
 		}
 
 		MDB_envinfo stat;
-		if (const int returnCode = mdb_env_info(mdbEnvironment, &stat); returnCode != 0)
+		if (const int infoReturnCode = mdb_env_info(mdbEnvironment, &stat); infoReturnCode != 0)
 		{
-			return parseReturnCode(returnCode);
+			mdb_env_close(mdbEnvironment);
+			return parseReturnCode(infoReturnCode);
 		}
 
 		ReadWriteEnvironment environment = ReadWriteEnvironment(mdbEnvironment);
