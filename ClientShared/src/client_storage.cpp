@@ -13,6 +13,8 @@
 #include "common_shared/storage/lmdb_cleanup.h"
 #include "common_shared/storage/lmdb_helpers.h"
 
+#include "client_shared/client_storage_versioning.h"
+
 namespace ClientStorageInternal
 {
 	static constexpr std::string_view ClientConfigStorageEnvironmentName = "client_config_storage";
@@ -151,8 +153,10 @@ std::optional<ClientConfigStorage> ClientConfigStorage::openStorage(const std::f
 {
 	static constexpr size_t maxNamedDatabases = 5;
 
+	Lmdb::StorageUpdater updater = ClientStorageVersioning::createClientConfigStorageUpdater();
+
 	std::filesystem::path dbPath = storageRootPath / ClientStorageInternal::ClientConfigStorageEnvironmentName;
-	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 
 	if (envResult.isError()) [[unlikely]]
 	{
@@ -164,7 +168,7 @@ std::optional<ClientConfigStorage> ClientConfigStorage::openStorage(const std::f
 		case Lmdb::ReturnCode::Problem:
 			// on fatal problems just recreate the DB
 			std::filesystem::remove_all(dbPath);
-			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 			break;
 		default:
 			break;
@@ -597,8 +601,10 @@ std::optional<ClientSentFilesStorage> ClientSentFilesStorage::openStorage(const 
 {
 	static constexpr size_t maxNamedDatabases = 5;
 
+	Lmdb::StorageUpdater updater = ClientStorageVersioning::createClientSentFilesStorageUpdater();
+
 	std::filesystem::path dbPath = storageRootPath / ClientStorageInternal::ClientSentFilesStorageEnvironmentName;
-	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 
 	if (envResult.isError()) [[unlikely]]
 	{
@@ -610,7 +616,7 @@ std::optional<ClientSentFilesStorage> ClientSentFilesStorage::openStorage(const 
 		case Lmdb::ReturnCode::Problem:
 			// on fatal problems just recreate the DB
 			std::filesystem::remove_all(dbPath);
-			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 			break;
 		default:
 			break;

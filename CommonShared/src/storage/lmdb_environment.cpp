@@ -6,6 +6,7 @@
 #include <liblmdb/lmdb.h>
 
 #include "common_shared/debug/assert.h"
+#include "common_shared/storage/storage_updater.h"
 
 namespace Lmdb
 {
@@ -100,18 +101,25 @@ namespace Lmdb
 		return ReturnCode::Success;
 	}
 
-	Result<ReadOnlyEnvironment> ReadOnlyEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases) noexcept
+	Result<ReadOnlyEnvironment> ReadOnlyEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases, uint16_t storageVersion) noexcept
 	{
 		MDB_env* mdbEnvironment;
 		const ReturnCode returnCode = openEnvironmentGeneric(path, maxNamedDatabases, true, mdbEnvironment);
-		if (returnCode == ReturnCode::Success)
-		{
-			return ReadOnlyEnvironment(mdbEnvironment);
-		}
-		else
+		if (returnCode != ReturnCode::Success)
 		{
 			return returnCode;
 		}
+
+		ReadOnlyEnvironment environment = ReadOnlyEnvironment(mdbEnvironment);
+
+		StorageUpdater::VersionType loadedVersion = StorageUpdater::tryReadVersion(environment);
+
+		if (loadedVersion != storageVersion)
+		{
+			return ReturnCode::InvalidStorageVersion;
+		}
+
+		return environment;
 	}
 
 	ReadOnlyEnvironment::ReadOnlyEnvironment(MDB_env* mdbEnvironment) noexcept
@@ -119,18 +127,40 @@ namespace Lmdb
 	{
 	}
 
-	Result<ReadWriteEnvironment> ReadWriteEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases) noexcept
+	Result<ReadWriteEnvironment> ReadWriteEnvironment::open(const std::filesystem::path& path, size_t maxNamedDatabases, const StorageUpdater& updater) noexcept
 	{
 		MDB_env* mdbEnvironment;
 		const ReturnCode returnCode = openEnvironmentGeneric(path, maxNamedDatabases, false, mdbEnvironment);
-		if (returnCode == ReturnCode::Success)
-		{
-			return ReadWriteEnvironment(mdbEnvironment);
-		}
-		else
+		if (returnCode != ReturnCode::Success)
 		{
 			return returnCode;
 		}
+
+		MDB_envinfo stat;
+		if (const int returnCode = mdb_env_info(mdbEnvironment, &stat); returnCode != 0)
+		{
+			return parseReturnCode(returnCode);
+		}
+
+		ReadWriteEnvironment environment = ReadWriteEnvironment(mdbEnvironment);
+
+		// is the DB freshly created
+		if (stat.me_last_txnid == 0)
+		{
+			if (!StorageUpdater::trySetVersion(environment, updater.getLatestVersion()))
+			{
+				return ReturnCode::FailedToUpdate;
+			}
+		}
+		else
+		{
+			if (!updater.updateStorage(environment))
+			{
+				return ReturnCode::FailedToUpdate;
+			}
+		}
+
+		return environment;
 	}
 
 	ReadWriteEnvironment::~ReadWriteEnvironment() noexcept

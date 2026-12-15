@@ -25,6 +25,7 @@ target_include_directories(ClientShared PRIVATE
 target_sources(ClientShared
 	PRIVATE
 		${CLIENT_SHARED_SRC_DIR}/client_storage.cpp
+		${CLIENT_SHARED_SRC_DIR}/client_storage_versioning.cpp
 		${CLIENT_SHARED_SRC_DIR}/file_send_helpers.cpp
 		${CLIENT_SHARED_SRC_DIR}/file_transfer_send_logic.cpp
 		${CLIENT_SHARED_SRC_DIR}/hidden_nsd_client_wrapper.cpp

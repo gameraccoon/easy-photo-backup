@@ -14,6 +14,8 @@
 #include "common_shared/storage/lmdb_cleanup.h"
 #include "common_shared/storage/lmdb_helpers.h"
 
+#include "server_shared/server_storage_versioning.h"
+
 namespace ServerStorageInternal
 {
 	static constexpr std::string_view ServerConfigStorageEnviromentName = "server_config_storage";
@@ -27,8 +29,10 @@ std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::f
 {
 	static constexpr size_t maxNamedDatabases = 5;
 
+	Lmdb::StorageUpdater updater = ServerStorageVersioning::createServerConfigStorageUpdater();
+
 	std::filesystem::path dbPath = storageRootPath / ServerStorageInternal::ServerConfigStorageEnviromentName;
-	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 
 	if (envResult.isError())
 	{
@@ -40,7 +44,7 @@ std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::f
 		case Lmdb::ReturnCode::Problem:
 			// on fatal problems just recreate the DB
 			std::filesystem::remove_all(dbPath);
-			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases);
+			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 			break;
 		default:
 			break;

@@ -94,6 +94,10 @@ namespace Lmdb
 		CanNotCreateDirectory,
 		// Unexpected error showing that something went wrong in the application logic
 		LogicalError,
+		// Unsupported version, or version could not be read
+		InvalidStorageVersion,
+		// Tried to update database version but failed, or version could not be read
+		FailedToUpdate,
 	};
 
 	ReturnCode parseReturnCode(int lmdbReturnCode);

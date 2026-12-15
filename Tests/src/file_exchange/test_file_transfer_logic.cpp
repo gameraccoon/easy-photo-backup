@@ -21,6 +21,7 @@
 #include "common_shared/network/protocol.h"
 #include "common_shared/network/utils.h"
 #include "common_shared/serialization/number_serialization.h"
+#include "common_shared/storage/storage_updater.h"
 
 #include "client_shared/file_transfer_send_logic.h"
 
@@ -511,7 +512,10 @@ protected:
 		Network::gRecvTestMock = nullptr;
 
 		{
-			auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10);
+			Lmdb::StorageUpdater updater(0);
+			updater.registerInitialVersion(0);
+
+			auto env = Lmdb::ReadWriteEnvironment::open(TEST_DATA_PATH, 10, updater);
 			ASSERT_TRUE(env.isValid());
 
 			auto result = env->checkForStaleReaders();

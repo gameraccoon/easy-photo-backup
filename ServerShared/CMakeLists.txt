@@ -35,6 +35,7 @@ target_sources(ServerShared
 		${SERVER_SHARED_SRC_DIR}/request_answers.cpp
 		${SERVER_SHARED_SRC_DIR}/send_files_interactive_request.cpp
 		${SERVER_SHARED_SRC_DIR}/server_storage.cpp
+		${SERVER_SHARED_SRC_DIR}/server_storage_versioning.cpp
 		${SERVER_SHARED_SRC_DIR}/tcp_server.cpp
 )
 

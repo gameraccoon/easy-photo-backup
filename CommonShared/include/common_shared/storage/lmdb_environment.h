@@ -11,6 +11,8 @@ struct MDB_env;
 
 namespace Lmdb
 {
+	class StorageUpdater;
+
 	class Environment
 	{
 	public:
@@ -38,7 +40,7 @@ namespace Lmdb
 	class ReadOnlyEnvironment : public Environment
 	{
 	public:
-		[[nodiscard]] static Result<ReadOnlyEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases) noexcept;
+		[[nodiscard]] static Result<ReadOnlyEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, uint16_t storageVersion) noexcept;
 
 	protected:
 		void makeMeAbstract() const noexcept override {}
@@ -56,7 +58,7 @@ namespace Lmdb
 		ReadWriteEnvironment(ReadWriteEnvironment&&) noexcept = default;
 		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) noexcept = default;
 
-		[[nodiscard]] static Result<ReadWriteEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases) noexcept;
+		[[nodiscard]] static Result<ReadWriteEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, const StorageUpdater& updater) noexcept;
 
 	protected:
 		void makeMeAbstract() const noexcept override {}
