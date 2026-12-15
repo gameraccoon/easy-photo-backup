@@ -224,6 +224,23 @@ protected:
 	}
 };
 
+TEST_F(StorageUpdaterTest, StorageWithoutVersionRecord_RunThroughUpdater_Fails)
+{
+	// Remove the version record to simulate a corrupted/missing version.
+	{
+		Lmdb::Result<Lmdb::ReadWriteSingleDbWrapper> wrapper = Lmdb::openReadWriteSingleDbTransaction(*environment, "version");
+		ASSERT_TRUE(wrapper.isValid());
+		EXPECT_EQ(Lmdb::ReturnCode::Success, wrapper->database.deleteKey(VERSION_KEY));
+		EXPECT_EQ(Lmdb::ReturnCode::Success, wrapper->commitTransactionNoCursors());
+	}
+
+	Lmdb::StorageUpdater updater(0);
+	updater.registerInitialVersion(0);
+
+	EXPECT_FALSE(updater.updateStorage(*environment));
+	EXPECT_EQ(Lmdb::StorageUpdater::tryReadVersion(*environment), Lmdb::StorageUpdater::InvalidVersion);
+}
+
 TEST_F(StorageUpdaterTest, StorageWithLatestVersionAndAlsoInitial_RunThroughUpdater_Succeeds)
 {
 	Lmdb::StorageUpdater updater(0);
