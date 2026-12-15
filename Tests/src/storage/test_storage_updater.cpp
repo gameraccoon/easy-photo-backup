@@ -301,10 +301,14 @@ TEST_F(StorageUpdaterTest, StorageWithVersionInTheMiddleAndMultipleUpdaters_RunT
 		return writeTestValue(env, 1, true);
 	});
 	updater.registerUpdateFunction(4, [](auto& env) {
-		return updateTestValue(env, [](uint16_t value) { return static_cast<uint16_t>(value * 2); });
+		return updateTestValue(env, [](uint16_t value) {
+			return static_cast<uint16_t>(value * 2);
+		});
 	});
 	updater.registerUpdateFunction(5, [](auto& env) {
-		return updateTestValue(env, [](uint16_t value) { return static_cast<uint16_t>(value * 3); });
+		return updateTestValue(env, [](uint16_t value) {
+			return static_cast<uint16_t>(value * 3);
+		});
 	});
 
 	EXPECT_TRUE(updater.updateStorage(*environment));
