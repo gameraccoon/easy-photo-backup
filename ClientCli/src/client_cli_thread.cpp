@@ -3,6 +3,7 @@
 
 #include "client_cli/client_cli_thread.h"
 
+#include <chrono>
 #include <iostream>
 #include <string_view>
 
@@ -106,6 +107,7 @@ namespace ClientCli
 				printLnCli("unpair - unpair a server");
 				printLnCli("send - execute sending files routine");
 				printLnCli("log - see the activity journal");
+				printLnCli("stats - see file sending stats");
 			}
 			else if (command == "quit" || command == "exit")
 			{
@@ -306,6 +308,43 @@ namespace ClientCli
 
 					records = clientSentFilesStorage->getActivityJournalRecords(endIdx >= pageSize ? endIdx - pageSize : 0, endIdx);
 				}
+			}
+			else if (command == "stats")
+			{
+				std::vector<std::filesystem::path> allFiles;
+				FileSendHelpers::collectFilesFromDirectory(filesDirectory, filesDirectory, allFiles);
+				const auto [pendingAtLeastOne, pendingAll] = FileSendHelpers::countUnsentFiles(*clientConfigStorage, *clientSentFilesStorage, allFiles);
+
+				const uint64_t lastSyncTimestampMs = clientSentFilesStorage->getLastSuccessfulSyncTimestampMs();
+				std::string lastSyncStr{};
+				if (lastSyncTimestampMs == 0)
+				{
+					lastSyncStr = "Never";
+				}
+				else
+				{
+					const std::chrono::system_clock::time_point timeNow = std::chrono::system_clock::now();
+					const uint64_t timeNowMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>((timeNow).time_since_epoch()).count());
+					const uint64_t timeDiffMs = timeNowMs - lastSyncTimestampMs;
+					if (timeDiffMs < 1000 * 60)
+					{
+						lastSyncStr = "Now";
+					}
+					else if (timeDiffMs < 1000 * 60 * 60)
+					{
+						lastSyncStr = std::format("{} minute(s) ago", timeDiffMs / (1000 * 60));
+					}
+					else if (timeDiffMs < 1000ull * 60 * 60 * 24)
+					{
+						lastSyncStr = std::format("{} hour(s) ago", timeDiffMs / (1000ull * 60 * 60));
+					}
+					else
+					{
+						lastSyncStr = std::format("{} day(s) ago", timeDiffMs / (1000ull * 60 * 60 * 24));
+					}
+				}
+
+				printLnCli(std::format("Files not backed up: {}\nFiles backed up to some but not all servers: {}\nLast successful sync: {}", pendingAtLeastOne, pendingAtLeastOne - pendingAll, lastSyncStr));
 			}
 			else
 			{

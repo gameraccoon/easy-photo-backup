@@ -4,6 +4,7 @@
 #include "client_shared/client_storage.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cstring>
 #include <string_view>
 
@@ -493,6 +494,47 @@ void ClientConfigStorage::getAllIdentificationHashes(IdentificationTagType tagTy
 	}
 }
 
+uint64_t ClientConfigStorage::getConfirmedServersAsBitmask() noexcept
+{
+	uint64_t result = 0;
+	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ClientStorageInternal::ConfirmedDatabaseName);
+	if (wrapper.isError()) [[unlikely]]
+	{
+		return result;
+	}
+
+	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(wrapper->transaction, wrapper->database);
+	if (cursor.isError())
+	{
+		return result;
+	}
+
+	Lmdb::ReturnCode returnCode = cursor->first();
+	if (returnCode == Lmdb::ReturnCode::Success)
+	{
+		Lmdb::Result<Lmdb::CursorDataView> view = cursor->viewCurrent();
+		while (view.isValid())
+		{
+			if (view->value.size() >= 1)
+			{
+				const uint8_t serverIdx = static_cast<uint8_t>(view->value[0]);
+				if (serverIdx < 64)
+				{
+					result |= uint64_t(1) << serverIdx;
+				}
+			}
+
+			if (cursor->next() != Lmdb::ReturnCode::Success) [[unlikely]]
+			{
+				break;
+			}
+			view = cursor->viewCurrent();
+		}
+	}
+
+	return result;
+}
+
 ClientConfigStorage::ClientConfigStorage(Lmdb::ReadWriteEnvironment&& environment) noexcept
 	: mEnvironment(std::move(environment))
 {
@@ -763,24 +805,19 @@ void ClientSentFilesStorage::filterOutSentFiles(uint8_t serverIdx, std::vector<s
 	}
 	const uint64_t serverBitMaskInt = uint64_t(1) << serverIdx;
 
-	const auto containsServerBit = [serverBitMaskInt](std::span<const std::byte> value) -> bool {
-		if (value.size() != sizeof(uint64_t)) [[unlikely]]
-		{
-			return false;
-		}
-		uint64_t valueInt;
-		std::memcpy(&valueInt, value.data(), sizeof(uint64_t));
-		return (valueInt & serverBitMaskInt) != uint64_t(0);
-	};
-
 	// it may be theoretically more efficient to load the list and cache it into a better search structure
 	inOutPaths.erase(
-		std::remove_if(inOutPaths.begin(), inOutPaths.end(), [&containsServerBit, &sentFilesDb](const std::filesystem::path& path) -> bool {
+		std::remove_if(inOutPaths.begin(), inOutPaths.end(), [serverBitMaskInt, &sentFilesDb](const std::filesystem::path& path) -> bool {
 			bool hasMatched = false;
-			auto result = sentFilesDb->readValue(std::as_bytes(std::span(path.native())), [&containsServerBit, &hasMatched](std::span<const std::byte> value) {
-				if (containsServerBit(value))
+			auto result = sentFilesDb->readValue(std::as_bytes(std::span(path.native())), [serverBitMaskInt, &hasMatched](std::span<const std::byte> value) {
+				if (value.size() == sizeof(uint64_t)) [[likely]]
 				{
-					hasMatched = true;
+					uint64_t valueInt;
+					std::memcpy(&valueInt, value.data(), sizeof(uint64_t));
+					if ((valueInt & serverBitMaskInt) != uint64_t(0))
+					{
+						hasMatched = true;
+					}
 				}
 			});
 			return hasMatched && result == Lmdb::ReturnCode::Success;
@@ -1134,6 +1171,104 @@ std::vector<ClientSentFilesStorage::ActivityJournalRecord> ClientSentFilesStorag
 	}
 
 	return ClientStorageInternal::readActivityJournalRecords(*cursor, beginIdx, endIdx);
+}
+
+uint64_t ClientSentFilesStorage::getLastSuccessfulSyncTimestampMs() noexcept
+{
+	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ClientStorageInternal::ActivityJournalDatabaseName);
+	if (wrapper.isError()) [[unlikely]]
+	{
+		return 0;
+	}
+
+	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(wrapper->transaction, wrapper->database);
+	if (cursor.isError()) [[unlikely]]
+	{
+		return 0;
+	}
+
+	Lmdb::ReturnCode returnCode = cursor->last();
+	if (returnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+	{
+		return 0;
+	}
+
+	ClientSentFilesStorage::ActivityJournalRecord record{};
+	while (returnCode == Lmdb::ReturnCode::Success)
+	{
+		Lmdb::Result<Lmdb::CursorDataView> view = cursor->viewCurrent();
+		if (view.isError())
+		{
+			return 0;
+		}
+
+		if (view->value.size() >= ClientStorageInternal::ActivityRecordValueStaticDataSize)
+		{
+			Serialization::GenericDeserializationWrapper deserializer{ view->value };
+			if (deserializer.readUint64(record.timestampMs, "timestampMs")
+				&& deserializer.skipBytes(sizeof(record.bytesTransferred))
+				&& deserializer.skipBytes(sizeof(record.filesCount))
+				&& deserializer.readByte(*reinterpret_cast<std::byte*>(&record.type), "type"))
+			{
+				// we consider it successful either if we finished successfully, or we at least sent a few chunks
+				if (record.type == ClientSentFilesStorage::ActivityJournalRecord::Type::Continuation
+					|| record.type == ClientSentFilesStorage::ActivityJournalRecord::Type::EndSuccessfully)
+				{
+					return record.timestampMs;
+				}
+			}
+		}
+
+		returnCode = cursor->previous();
+	}
+
+	return 0;
+}
+
+std::pair<size_t, size_t> ClientSentFilesStorage::countUnsentFiles(uint64_t serversBitmask, const std::vector<std::filesystem::path>& rootRelativePaths) noexcept
+{
+	const size_t allFilesCount = rootRelativePaths.size();
+
+	Lmdb::Result<Lmdb::ReadOnlyTransaction> transaction = Lmdb::ReadOnlyTransaction::create(mEnvironment);
+	if (transaction.isError()) [[unlikely]]
+	{
+		return { allFilesCount, allFilesCount };
+	}
+
+	Lmdb::Result<Lmdb::ReadOnlyDatabase> sentFilesDb = Lmdb::ReadOnlyDatabase::open(*transaction, ClientStorageInternal::SentFilesDatabaseName);
+	if (sentFilesDb.isError()) [[unlikely]]
+	{
+		return { allFilesCount, allFilesCount };
+	}
+
+	size_t sentToSome = 0;
+	size_t sentToAll = 0;
+	for (const std::filesystem::path& path : rootRelativePaths)
+	{
+		uint64_t valueInt = 0;
+		auto result = sentFilesDb->readValue(std::as_bytes(std::span(path.native())), [&valueInt](std::span<const std::byte> value) {
+			if (value.size() != sizeof(uint64_t)) [[unlikely]]
+			{
+				return;
+			}
+
+			std::memcpy(&valueInt, value.data(), sizeof(uint64_t));
+		});
+
+		if (result == Lmdb::ReturnCode::Success)
+		{
+			if (valueInt != 0)
+			{
+				++sentToSome;
+				if ((valueInt & serversBitmask) == serversBitmask)
+				{
+					++sentToAll;
+				}
+			}
+		}
+	}
+
+	return { allFilesCount - sentToAll, allFilesCount - sentToSome };
 }
 
 std::optional<uint32_t> ClientSentFilesStorage::consumeNextIdentificationKeyIndicesInPeriod(uint8_t serverIdx, ClientConfigStorage::IdentificationTagType tagType, uint32_t currentPeriodIndex, uint32_t count) noexcept

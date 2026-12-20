@@ -64,6 +64,9 @@ public:
 
 	void getAllIdentificationHashes(IdentificationTagType tagType, std::vector<ServerIdentificationHashData>& result);
 
+	// we don't filter out files for servers above 64 (for performance considerations)
+	[[nodiscard]] uint64_t getConfirmedServersAsBitmask() noexcept;
+
 private:
 	explicit ClientConfigStorage(Lmdb::ReadWriteEnvironment&& mEnvironment) noexcept;
 
@@ -115,6 +118,10 @@ public:
 	[[nodiscard]] std::vector<ActivityJournalRecord> getLastActivityJournalRecords(uint32_t recordsCount, uint32_t& outEndIdx) noexcept;
 	// endIdx is non-inclusive
 	[[nodiscard]] std::vector<ActivityJournalRecord> getActivityJournalRecords(uint32_t beginIdx, uint32_t endIdx) noexcept;
+	// returns 0 if none found
+	[[nodiscard]] uint64_t getLastSuccessfulSyncTimestampMs() noexcept;
+	// first - how many files were not sent to at least one server, second - how many files were not sent to any servers
+	[[nodiscard]] std::pair<size_t, size_t> countUnsentFiles(uint64_t serversBitmask, const std::vector<std::filesystem::path>& rootRelativePaths) noexcept;
 
 	// two calls to this function should never return the same key index for the same server, unless the period shifts
 	[[nodiscard]] std::optional<uint32_t> consumeNextIdentificationKeyIndicesInPeriod(uint8_t serverIdx, ClientConfigStorage::IdentificationTagType tagType, uint32_t currentPeriodIndex, uint32_t count) noexcept;

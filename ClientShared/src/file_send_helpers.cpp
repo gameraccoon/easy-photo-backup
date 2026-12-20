@@ -12,7 +12,11 @@
 
 namespace FileSendHelpers
 {
-	void collectFilesFromDirectory(const std::filesystem::path& folderPath, const std::filesystem::path& commonRoot, std::vector<std::filesystem::path>& inOutFiles) noexcept
+	void collectFilesFromDirectory(
+		const std::filesystem::path& folderPath,
+		const std::filesystem::path& commonRoot,
+		std::vector<std::filesystem::path>& inOutFiles
+	) noexcept
 	{
 		try
 		{
@@ -63,7 +67,13 @@ namespace FileSendHelpers
 		});
 	}
 
-	std::optional<std::string> sendFiles(const ClientConfigStorage::ServerBinding& serverBinding, ClientSentFilesStorage& clientSentFilesStorage, const ServerConnectionInfo& serverInfo, std::vector<std::filesystem::path>&& filePaths, const std::filesystem::path& commonRoot) noexcept
+	std::optional<std::string> sendFiles(
+		const ClientConfigStorage::ServerBinding& serverBinding,
+		ClientSentFilesStorage& clientSentFilesStorage,
+		const ServerConnectionInfo& serverInfo,
+		std::vector<std::filesystem::path>&& filePaths,
+		const std::filesystem::path& commonRoot
+	) noexcept
 	{
 		if (filePaths.empty())
 		{
@@ -111,5 +121,15 @@ namespace FileSendHelpers
 			},
 			std::move(SendFilesAnswer)
 		);
+	}
+
+	[[nodiscard]] std::pair<size_t, size_t> countUnsentFiles(
+		ClientConfigStorage& clientConfigStorage,
+		ClientSentFilesStorage& clientSentFilesStorage,
+		const std::vector<std::filesystem::path>& relativeFilePaths
+	) noexcept
+	{
+		const uint64_t serverBitmask = clientConfigStorage.getConfirmedServersAsBitmask();
+		return clientSentFilesStorage.countUnsentFiles(serverBitmask, relativeFilePaths);
 	}
 } // namespace FileSendHelpers
