@@ -221,3 +221,54 @@ TEST_F(ClientConfigStorageTest, Storage_AddServer_GetAllIdentificationHashes_Ret
 		EXPECT_FALSE(hashes[0].encryptionKey.has_value());
 	}
 }
+
+TEST_F(ClientConfigStorageTest, EmptyStorage_GetConfirmedServersAsBitmask_ReturnsZero)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	EXPECT_EQ(storage->getConfirmedServersAsBitmask(), uint64_t(0));
+}
+
+TEST_F(ClientConfigStorageTest, StorageWithTwoServers_GetConfirmedServersAsBitmask_ReturnsBothServerBits)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ClientConfigStorage::ServerId id1{};
+	ClientConfigStorage::ServerId id2{};
+	Cryptography::fillWithRandomBytes(id1);
+	Cryptography::fillWithRandomBytes(id2);
+
+	ASSERT_TRUE(storage->addConfirmedServerBinding(id1, makeRandomBinding("server one")));
+	ASSERT_TRUE(storage->addConfirmedServerBinding(id2, makeRandomBinding("server two")));
+
+	const std::optional<ClientConfigStorage::ServerBinding> binding1 = storage->getConfirmedServerBinding(id1);
+	const std::optional<ClientConfigStorage::ServerBinding> binding2 = storage->getConfirmedServerBinding(id2);
+	ASSERT_TRUE(binding1.has_value());
+	ASSERT_TRUE(binding2.has_value());
+
+	const uint64_t expected = (uint64_t(1) << binding1->serverIdx) | (uint64_t(1) << binding2->serverIdx);
+	EXPECT_EQ(storage->getConfirmedServersAsBitmask(), expected);
+}
+
+TEST_F(ClientConfigStorageTest, Storage_RemoveServerAndGetConfirmedServersAsBitmask_ExcludesRemovedServer)
+{
+	std::optional<ClientConfigStorage> storage = ClientConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ClientConfigStorage::ServerId id1{};
+	ClientConfigStorage::ServerId id2{};
+	Cryptography::fillWithRandomBytes(id1);
+	Cryptography::fillWithRandomBytes(id2);
+
+	ASSERT_TRUE(storage->addConfirmedServerBinding(id1, makeRandomBinding("server one")));
+	ASSERT_TRUE(storage->addConfirmedServerBinding(id2, makeRandomBinding("server two")));
+
+	const std::optional<ClientConfigStorage::ServerBinding> binding2 = storage->getConfirmedServerBinding(id2);
+	ASSERT_TRUE(binding2.has_value());
+
+	ASSERT_TRUE(storage->removeConfirmedServerBinding(id1));
+
+	EXPECT_EQ(storage->getConfirmedServersAsBitmask(), uint64_t(1) << binding2->serverIdx);
+}

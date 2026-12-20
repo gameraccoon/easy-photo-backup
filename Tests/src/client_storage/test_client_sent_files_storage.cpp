@@ -895,3 +895,128 @@ TEST_F(ClientSentFilesStorageTest, Storage_DeleteServer_IdentificationKeysForOth
 	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod(1, ClientConfigStorage::IdentificationTagType::Nsd, 5, 1), std::optional<uint32_t>(1));
 	EXPECT_EQ(storage->consumeNextIdentificationKeyIndicesInPeriod(1, ClientConfigStorage::IdentificationTagType::EncryptedRequest, 5, 1), std::optional<uint32_t>(2));
 }
+
+TEST_F(ClientSentFilesStorageTest, EmptyStorage_GetLastSuccessfulSyncTimestampMs_ReturnsZero)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	EXPECT_EQ(storage->getLastSuccessfulSyncTimestampMs(), uint64_t(0));
+}
+
+TEST_F(ClientSentFilesStorageTest, JournalWithoutSuccessfulSync_GetLastSuccessfulSyncTimestampMs_ReturnsZero)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(storage->addActivityJournalRecord(ClientSentFilesStorage::ActivityJournalRecord{
+		.timestampMs = uint64_t(100500),
+		.bytesTransferred = uint64_t(10000),
+		.filesCount = uint32_t(100),
+		.type = ClientSentFilesStorage::ActivityJournalRecord::Type::Start,
+		.additionalInfo = {},
+	}));
+	ASSERT_TRUE(storage->addActivityJournalRecord(ClientSentFilesStorage::ActivityJournalRecord{
+		.timestampMs = uint64_t(100501),
+		.bytesTransferred = uint64_t(100000),
+		.filesCount = uint32_t(1000),
+		.type = ClientSentFilesStorage::ActivityJournalRecord::Type::EndError,
+		.additionalInfo = "test error",
+	}));
+
+	EXPECT_EQ(storage->getLastSuccessfulSyncTimestampMs(), uint64_t(0));
+}
+
+TEST_F(ClientSentFilesStorageTest, JournalWithSuccessfulSync_GetLastSuccessfulSyncTimestampMs_ReturnsMostRecentSuccessfulTimestamp)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(storage->addActivityJournalRecord(ClientSentFilesStorage::ActivityJournalRecord{
+		.timestampMs = uint64_t(100500),
+		.bytesTransferred = uint64_t(10000),
+		.filesCount = uint32_t(100),
+		.type = ClientSentFilesStorage::ActivityJournalRecord::Type::EndSuccessfully,
+		.additionalInfo = {},
+	}));
+	ASSERT_TRUE(storage->addActivityJournalRecord(ClientSentFilesStorage::ActivityJournalRecord{
+		.timestampMs = uint64_t(100800),
+		.bytesTransferred = uint64_t(200),
+		.filesCount = uint32_t(2),
+		.type = ClientSentFilesStorage::ActivityJournalRecord::Type::Continuation,
+		.additionalInfo = {},
+	}));
+	ASSERT_TRUE(storage->addActivityJournalRecord(ClientSentFilesStorage::ActivityJournalRecord{
+		.timestampMs = uint64_t(100900),
+		.bytesTransferred = uint64_t(0),
+		.filesCount = uint32_t(0),
+		.type = ClientSentFilesStorage::ActivityJournalRecord::Type::EndError,
+		.additionalInfo = "later failure",
+	}));
+
+	EXPECT_EQ(storage->getLastSuccessfulSyncTimestampMs(), uint64_t(100800));
+}
+
+TEST_F(ClientSentFilesStorageTest, EmptyStorage_CountUnsentFiles_ReturnsAllFilesAsUnsent)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	const std::vector<std::filesystem::path> files = {
+		nativePath("a.txt"),
+		nativePath("b.txt"),
+		nativePath("c.txt"),
+	};
+
+	const auto [unsentToAll, unsentToSome] = storage->countUnsentFiles(uint64_t(0b11), files);
+	EXPECT_EQ(unsentToAll, size_t(3));
+	EXPECT_EQ(unsentToSome, size_t(3));
+}
+
+TEST_F(ClientSentFilesStorageTest, StorageWithSentFiles_CountUnsentFiles_ReturnsExpectedCounts)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	{
+		std::vector<std::filesystem::path> sentFiles;
+		sentFiles.push_back(nativePath("sent_to_server0.txt"));
+		sentFiles.push_back(nativePath("sent_to_both.txt"));
+		ASSERT_TRUE(storage->addSentFiles(0, sentFiles, "", 0, {}));
+	}
+	{
+		std::vector<std::filesystem::path> sentFiles;
+		sentFiles.push_back(nativePath("sent_to_both.txt"));
+		ASSERT_TRUE(storage->addSentFiles(1, sentFiles, "", 0, {}));
+	}
+
+	const std::vector<std::filesystem::path> files = {
+		nativePath("sent_to_both.txt"),
+		nativePath("sent_to_server0.txt"),
+		nativePath("never_sent.txt"),
+	};
+
+	const uint64_t serversBitmask = (uint64_t(1) << 0) | (uint64_t(1) << 1);
+	const auto [unsentToAll, unsentToSome] = storage->countUnsentFiles(serversBitmask, files);
+	EXPECT_EQ(unsentToAll, size_t(2)); // never_sent + sent_to_server0 (not on server 1)
+	EXPECT_EQ(unsentToSome, size_t(1)); // never_sent only
+}
+
+TEST_F(ClientSentFilesStorageTest, StorageWithUnknownServerBits_CountUnsentFiles_IgnoresUnknownServers)
+{
+	std::optional<ClientSentFilesStorage> storage = ClientSentFilesStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	{
+		std::vector<std::filesystem::path> sentFiles;
+		sentFiles.push_back(nativePath("file.txt"));
+		ASSERT_TRUE(storage->addSentFiles(0, sentFiles, "", 0, {}));
+	}
+
+	const std::vector<std::filesystem::path> files = { nativePath("file.txt") };
+
+	// Only server 0 is configured/known; file was sent to server 0.
+	const auto [unsentToAll, unsentToSome] = storage->countUnsentFiles(uint64_t(1) << 0, files);
+	EXPECT_EQ(unsentToAll, size_t(0));
+	EXPECT_EQ(unsentToSome, size_t(0));
+}

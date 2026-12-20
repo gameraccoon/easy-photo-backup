@@ -127,3 +127,50 @@ TEST_F(FileSendHelpersTest, EmptyDirectory_SendDirectory_ReturnsNoError)
 	const std::vector<ClientSentFilesStorage::ActivityJournalRecord> records = sentFilesStorage->getLastActivityJournalRecords(10, endIdx);
 	EXPECT_EQ(records.size(), size_t{ 0 });
 }
+
+TEST_F(FileSendHelpersTest, TwoServers_CountUnsentFiles_ReturnsExpectedCounts)
+{
+	const std::filesystem::path root = TEST_DATA_PATH;
+	std::filesystem::create_directories(root / "config");
+	std::filesystem::create_directories(root / "sent");
+
+	std::optional<ClientConfigStorage> configStorage = ClientConfigStorage::openStorage(root / "config");
+	std::optional<ClientSentFilesStorage> sentFilesStorage = ClientSentFilesStorage::openStorage(root / "sent");
+	ASSERT_TRUE(configStorage.has_value());
+	ASSERT_TRUE(sentFilesStorage.has_value());
+
+	ClientConfigStorage::ServerId id1{};
+	ClientConfigStorage::ServerId id2{};
+	Cryptography::fillWithRandomBytes(id1);
+	Cryptography::fillWithRandomBytes(id2);
+
+	ASSERT_TRUE(configStorage->addConfirmedServerBinding(id1, makeRandomBinding("server one")));
+	ASSERT_TRUE(configStorage->addConfirmedServerBinding(id2, makeRandomBinding("server two")));
+
+	const std::optional<ClientConfigStorage::ServerBinding> binding1 = configStorage->getConfirmedServerBinding(id1);
+	const std::optional<ClientConfigStorage::ServerBinding> binding2 = configStorage->getConfirmedServerBinding(id2);
+	ASSERT_TRUE(binding1.has_value());
+	ASSERT_TRUE(binding2.has_value());
+
+	{
+		std::vector<std::filesystem::path> sentFiles;
+		sentFiles.push_back("sent_to_both.jpg");
+		sentFiles.push_back("sent_to_server1_only.jpg");
+		ASSERT_TRUE(sentFilesStorage->addSentFiles(binding1->serverIdx, sentFiles, "", 0, {}));
+	}
+	{
+		std::vector<std::filesystem::path> sentFiles;
+		sentFiles.push_back("sent_to_both.jpg");
+		ASSERT_TRUE(sentFilesStorage->addSentFiles(binding2->serverIdx, sentFiles, "", 0, {}));
+	}
+
+	const std::vector<std::filesystem::path> files = {
+		"sent_to_both.jpg",
+		"sent_to_server1_only.jpg",
+		"never_sent.jpg",
+	};
+
+	const auto [unsentToAll, unsentToSome] = FileSendHelpers::countUnsentFiles(*configStorage, *sentFilesStorage, files);
+	EXPECT_EQ(unsentToAll, size_t(2));
+	EXPECT_EQ(unsentToSome, size_t(1));
+}
