@@ -177,38 +177,34 @@ class MainActivity : AppCompatActivity() {
             }
 
             val counts = result.first
-            val pendingAny = counts.getOrNull(0) ?: 0L
-            val pendingAll = counts.getOrNull(1) ?: 0L
+            val notBackedUpToAllServers = counts.getOrNull(0) ?: 0L
+            val notBackedUpToAnyServer = counts.getOrNull(1) ?: 0L
             val lastSyncMs = result.second
 
-            binding.filesLeftAnyServerText.text = if (pendingAny == 0L) {
-                getString(R.string.last_successful_sync, getString(R.string.files_sent_all))
-            } else if (pendingAll == 0L) {
-                getString(R.string.last_successful_sync, getString(R.string.files_sent_some))
-            }
-            else
-            {
-                getString(R.string.files_left_all_server, pendingAll)
+            binding.filesLeftAnyServerText.text = when {
+                notBackedUpToAllServers == 0L -> getString(R.string.files_sent_all)
+                notBackedUpToAnyServer == 0L -> getString(R.string.files_sent_some)
+                else -> getString(R.string.files_left_all_server, notBackedUpToAnyServer)
             }
 
-            if (pendingAll != 0L && pendingAll != pendingAny) {
+            val backedUpToSomeButNotAll = notBackedUpToAllServers - notBackedUpToAnyServer
+            if (backedUpToSomeButNotAll > 0L && notBackedUpToAnyServer > 0L) {
                 binding.filesLeftAllServersText.text =
-                    getString(R.string.files_sent_some_servers, pendingAny - pendingAll)
+                    getString(R.string.files_sent_some_servers, backedUpToSomeButNotAll)
                 binding.filesLeftAllServersText.isVisible = true
             }
 
             binding.lastSuccessfulSyncText.text = if (lastSyncMs > 0L) {
                 val currentTimeMs = System.currentTimeMillis()
-                if (currentTimeMs - lastSyncMs > 1000*60) {
+                if (currentTimeMs - lastSyncMs > 1000 * 60) {
                     val ago = DateUtils.getRelativeTimeSpanString(
                         lastSyncMs,
-                        System.currentTimeMillis(),
+                        currentTimeMs,
                         DateUtils.MINUTE_IN_MILLIS,
                         DateUtils.FORMAT_ABBREV_RELATIVE
                     )
                     getString(R.string.last_successful_sync, ago.toString())
-                }
-                else{
+                } else {
                     getString(R.string.last_successful_sync, getString(R.string.last_successful_sync_now))
                 }
             } else {

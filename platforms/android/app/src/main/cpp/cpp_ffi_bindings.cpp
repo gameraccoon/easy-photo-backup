@@ -608,14 +608,14 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_getSyncStatusNative(
 		FileSendHelpers::collectFilesFromDirectory(folderPath, commonRootPath, allFiles);
 	}
 
-	const auto [pendingAtLeastOne, pendingAll] = FileSendHelpers::countUnsentFiles(clientConfigStorage->storage, clientSentFilesStorage->storage, allFiles);
+	const auto [notBackedUpToAllServers, notBackedUpToAnyServer] = FileSendHelpers::countUnsentFiles(clientConfigStorage->storage, clientSentFilesStorage->storage, allFiles);
 
 	jlongArray out = env->NewLongArray(2);
 	if (out == nullptr)
 	{
 		return nullptr;
 	}
-	jlong values[2] = { static_cast<jlong>(pendingAtLeastOne), static_cast<jlong>(pendingAll) };
+	jlong values[2] = { static_cast<jlong>(notBackedUpToAllServers), static_cast<jlong>(notBackedUpToAnyServer) };
 	env->SetLongArrayRegion(out, 0, 2, values);
 	return out;
 }

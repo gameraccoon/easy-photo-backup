@@ -313,7 +313,7 @@ namespace ClientCli
 			{
 				std::vector<std::filesystem::path> allFiles;
 				FileSendHelpers::collectFilesFromDirectory(filesDirectory, filesDirectory, allFiles);
-				const auto [pendingAtLeastOne, pendingAll] = FileSendHelpers::countUnsentFiles(*clientConfigStorage, *clientSentFilesStorage, allFiles);
+				const auto [notBackedUpToAllServers, notBackedUpToAnyServer] = FileSendHelpers::countUnsentFiles(*clientConfigStorage, *clientSentFilesStorage, allFiles);
 
 				const uint64_t lastSyncTimestampMs = clientSentFilesStorage->getLastSuccessfulSyncTimestampMs();
 				std::string lastSyncStr{};
@@ -344,7 +344,8 @@ namespace ClientCli
 					}
 				}
 
-				printLnCli(std::format("Files not backed up: {}\nFiles backed up to some but not all servers: {}\nLast successful sync: {}", pendingAtLeastOne, pendingAtLeastOne - pendingAll, lastSyncStr));
+				const size_t backedUpToSomeButNotAll = notBackedUpToAllServers - notBackedUpToAnyServer;
+				printLnCli(std::format("Files not backed up to any server: {}\nFiles backed up to some but not all servers: {}\nLast successful sync: {}", notBackedUpToAnyServer, backedUpToSomeButNotAll, lastSyncStr));
 			}
 			else
 			{

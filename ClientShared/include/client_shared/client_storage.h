@@ -120,7 +120,7 @@ public:
 	[[nodiscard]] std::vector<ActivityJournalRecord> getActivityJournalRecords(uint32_t beginIdx, uint32_t endIdx) noexcept;
 	// returns 0 if none found
 	[[nodiscard]] uint64_t getLastSuccessfulSyncTimestampMs() noexcept;
-	// first - how many files were not sent to at least one server, second - how many files were not sent to any servers
+	// first - how many files are not backed up to all configured servers, second - how many files are not backed up to any server
 	[[nodiscard]] std::pair<size_t, size_t> countUnsentFiles(uint64_t serversBitmask, const std::vector<std::filesystem::path>& rootRelativePaths) noexcept;
 
 	// two calls to this function should never return the same key index for the same server, unless the period shifts

@@ -37,7 +37,7 @@ object FileSendHelpers {
     }
 
     /**
-     * Returns [pendingAtLeastOneServer, pendingAllServers].
+     * Returns [notBackedUpToAllServers, notBackedUpToAnyServer].
      */
     fun getSyncStatus(
         configStorage: ClientConfigStorage,
