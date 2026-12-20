@@ -51,6 +51,43 @@
                 android:layout_height="wrap_content"
                 android:text="@string/journal_btn_title" />
 
+            <LinearLayout
+                android:id="@+id/sync_status_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingTop="16dp"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:id="@+id/sync_status_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sync_status_title"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/files_left_any_server_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="4dp"
+                    android:text="@string/sync_status_calculating" />
+
+                <TextView
+                    android:id="@+id/files_left_all_servers_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/sync_status_calculating" />
+
+                <TextView
+                    android:id="@+id/last_successful_sync_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/sync_status_calculating" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/status_text"
                 android:layout_width="match_parent"

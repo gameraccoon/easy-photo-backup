@@ -33,4 +33,13 @@
     <string name="no_paired_servers_text">No paired host applications.\nPress "Pair" and follow the instructions.</string>
     <string name="pairing_instructions_text">Open the application on the host device, and select Pair.</string>
     <string name="no_discovered_servers_text">No host applications in pairing mode were found on the network.</string>
+    <string name="sync_status_title">Sync status</string>
+    <string name="sync_status_calculating">Calculating…</string>
+    <string name="files_sent_all">All files are backed up</string>
+    <string name="files_sent_some">All files are backed up to at least one server</string>
+    <string name="files_left_all_server">Files not backed up: %1$d</string>
+    <string name="files_sent_some_servers">Files backed up to some but not all servers: %1$d</string>
+    <string name="last_successful_sync">Last successful sync: %1$s</string>
+    <string name="last_successful_sync_never">Never</string>
+    <string name="last_successful_sync_now">Now</string>
 </resources>

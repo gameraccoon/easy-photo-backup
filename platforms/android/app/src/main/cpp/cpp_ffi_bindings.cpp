@@ -1,6 +1,9 @@
 #include <algorithm>
+#include <filesystem>
 #include <format>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <jni.h>
 
@@ -90,6 +93,33 @@ public:
 
 	ClientSentFilesStorage::ActivityJournalRecord record;
 };
+
+static std::vector<std::string> readJStringArray(JNIEnv* env, jobjectArray arr)
+{
+	std::vector<std::string> result;
+	if (arr == nullptr)
+	{
+		return result;
+	}
+	const jsize length = env->GetArrayLength(arr);
+	result.reserve(static_cast<size_t>(length));
+	for (jint i = 0; i < length; ++i)
+	{
+		auto elementJStr = static_cast<jstring>(env->GetObjectArrayElement(arr, i));
+		if (elementJStr == nullptr)
+		{
+			continue;
+		}
+		const char* chars = env->GetStringUTFChars(elementJStr, nullptr);
+		if (chars != nullptr)
+		{
+			result.emplace_back(chars);
+			env->ReleaseStringUTFChars(elementJStr, chars);
+		}
+		env->DeleteLocalRef(elementJStr);
+	}
+	return result;
+}
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_unnamed_easyphotobackup_SimpleNsdClientNative_create(
@@ -539,6 +569,57 @@ Java_com_unnamed_easyphotobackup_PairingHelpers_getServerNameNative(
 	return nullptr;
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_unnamed_easyphotobackup_FileSendHelpers_getLastSuccessfulSyncTimestampMsNative(
+	JNIEnv* /*env*/,
+	jobject /*this*/,
+	jlong clientSentFilesStorageHandle
+)
+{
+	ClientSentFilesStorageNative* clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative*>(clientSentFilesStorageHandle);
+	return static_cast<jlong>(clientSentFilesStorage->storage.getLastSuccessfulSyncTimestampMs());
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_unnamed_easyphotobackup_FileSendHelpers_getSyncStatusNative(
+	JNIEnv* env,
+	jobject /*this*/,
+	jlong clientConfigStorageHandle,
+	jlong clientSentFilesStorageHandle,
+	jobjectArray folderPathsJArr,
+	jstring commonRootPathJStr
+)
+{
+	ClientConfigStorageNative* clientConfigStorage = reinterpret_cast<ClientConfigStorageNative*>(clientConfigStorageHandle);
+	ClientSentFilesStorageNative* clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative*>(clientSentFilesStorageHandle);
+
+	const std::vector<std::string> folderPaths = readJStringArray(env, folderPathsJArr);
+
+	const char* commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
+	std::filesystem::path commonRootPath(commonRootPathChar ? commonRootPathChar : "");
+	if (commonRootPathChar != nullptr)
+	{
+		env->ReleaseStringUTFChars(commonRootPathJStr, commonRootPathChar);
+	}
+
+	std::vector<std::filesystem::path> allFiles;
+	for (const std::string& folderPath : folderPaths)
+	{
+		FileSendHelpers::collectFilesFromDirectory(folderPath, commonRootPath, allFiles);
+	}
+
+	const auto [pendingAtLeastOne, pendingAll] = FileSendHelpers::countUnsentFiles(clientConfigStorage->storage, clientSentFilesStorage->storage, allFiles);
+
+	jlongArray out = env->NewLongArray(2);
+	if (out == nullptr)
+	{
+		return nullptr;
+	}
+	jlong values[2] = { static_cast<jlong>(pendingAtLeastOne), static_cast<jlong>(pendingAll) };
+	env->SetLongArrayRegion(out, 0, 2, values);
+	return out;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 	JNIEnv* env,
@@ -554,28 +635,7 @@ Java_com_unnamed_easyphotobackup_FileSendHelpers_sendFilesNative(
 	ClientSentFilesStorageNative* clientSentFilesStorage = reinterpret_cast<ClientSentFilesStorageNative*>(clientSentFilesStorageHandle);
 	ServerConnectionInfoNative* info = reinterpret_cast<ServerConnectionInfoNative*>(serverInfoHandle);
 
-	std::vector<std::string> folderPaths;
-	if (folderPathsJArr != nullptr)
-	{
-		const jsize length = env->GetArrayLength(folderPathsJArr);
-		folderPaths.reserve(static_cast<size_t>(length));
-		for (jint i = 0; i < length; ++i)
-		{
-			auto elementJStr = static_cast<jstring>(env->GetObjectArrayElement(folderPathsJArr, i));
-			if (elementJStr == nullptr)
-			{
-				continue;
-			}
-
-			const char* folderPathChar = env->GetStringUTFChars(elementJStr, nullptr);
-			if (folderPathChar != nullptr)
-			{
-				folderPaths.emplace_back(folderPathChar);
-				env->ReleaseStringUTFChars(elementJStr, folderPathChar);
-			}
-			env->DeleteLocalRef(elementJStr);
-		}
-	}
+	std::vector<std::string> folderPaths = readJStringArray(env, folderPathsJArr);
 
 	const char* commonRootPathChar = env->GetStringUTFChars(commonRootPathJStr, nullptr);
 	std::string commonRootPath(commonRootPathChar);

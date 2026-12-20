@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     private var refreshGeneration = 0
 
     private val storagePermissionCode = 100
+
+    private val foldersToSync = arrayOf("DCIM", "Download", "Pictures", "Videos")
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -108,6 +111,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshPairedDevices()
+        refreshSyncStatus()
     }
 
     override fun onDestroy() {
@@ -145,6 +149,70 @@ class MainActivity : AppCompatActivity() {
                     arrayOf(permission),
                     storagePermissionCode
                 )
+            }
+        }
+    }
+
+    private fun refreshSyncStatus() {
+        binding.filesLeftAnyServerText.text = getString(R.string.sync_status_calculating)
+        binding.filesLeftAllServersText.isVisible = false
+        binding.filesLeftAllServersText.text = getString(R.string.sync_status_calculating)
+        binding.lastSuccessfulSyncText.text = getString(R.string.sync_status_calculating)
+
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        val folders = foldersToSync.map { "$root/$it" }.toTypedArray()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val counts = FileSendHelpers.getSyncStatus(
+                    clientConfigStorage,
+                    clientSentFilesStorage,
+                    folders,
+                    root
+                )
+                val lastSyncMs = FileSendHelpers.getLastSuccessfulSyncTimestampMs(
+                    clientSentFilesStorage
+                )
+                Pair(counts, lastSyncMs)
+            }
+
+            val counts = result.first
+            val pendingAny = counts.getOrNull(0) ?: 0L
+            val pendingAll = counts.getOrNull(1) ?: 0L
+            val lastSyncMs = result.second
+
+            binding.filesLeftAnyServerText.text = if (pendingAny == 0L) {
+                getString(R.string.last_successful_sync, getString(R.string.files_sent_all))
+            } else if (pendingAll == 0L) {
+                getString(R.string.last_successful_sync, getString(R.string.files_sent_some))
+            }
+            else
+            {
+                getString(R.string.files_left_all_server, pendingAll)
+            }
+
+            if (pendingAll != 0L && pendingAll != pendingAny) {
+                binding.filesLeftAllServersText.text =
+                    getString(R.string.files_sent_some_servers, pendingAny - pendingAll)
+                binding.filesLeftAllServersText.isVisible = true
+            }
+
+            binding.lastSuccessfulSyncText.text = if (lastSyncMs > 0L) {
+                val currentTimeMs = System.currentTimeMillis()
+                if (currentTimeMs - lastSyncMs > 1000*60) {
+                    val ago = DateUtils.getRelativeTimeSpanString(
+                        lastSyncMs,
+                        System.currentTimeMillis(),
+                        DateUtils.MINUTE_IN_MILLIS,
+                        DateUtils.FORMAT_ABBREV_RELATIVE
+                    )
+                    getString(R.string.last_successful_sync, ago.toString())
+                }
+                else{
+                    getString(R.string.last_successful_sync, getString(R.string.last_successful_sync_now))
+                }
+            } else {
+                getString(R.string.last_successful_sync, getString(R.string.last_successful_sync_never))
             }
         }
     }
