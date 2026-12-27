@@ -58,7 +58,8 @@ void TestInfoLogger::OnTestPartResult(const TestPartResult& test_part_result)
 {
 	if (test_part_result.failed())
 	{
-		Debug::Log::printDebug("======= {} in {}:{}\n{}", (test_part_result.failed() ? "Failure" : "Success"), test_part_result.file_name(), test_part_result.line_number(), test_part_result.summary());
+		auto filename = test_part_result.file_name();
+		Debug::Log::printDebug("======= {} in {}:{}\n{}", (test_part_result.failed() ? "Failure" : "Success"), filename != nullptr ? filename : "<unknown file>", test_part_result.line_number(), test_part_result.summary());
 	}
 }
 
