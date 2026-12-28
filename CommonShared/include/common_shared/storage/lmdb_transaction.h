@@ -12,18 +12,10 @@ namespace Lmdb
 	class Transaction
 	{
 	public:
-		// inlining these, since they are called a lot
-		virtual ~Transaction() noexcept
-		{
-			if (mMdbTransaction)
-			{
-				abortTransactionUnchecked();
-			}
-		}
-
 		Transaction(const Transaction&) = delete;
 		Transaction& operator=(const Transaction&) = delete;
 
+		// inlining these, since they are called a lot
 		Transaction(Transaction&& other) noexcept
 			: Transaction(other.mMdbTransaction)
 		{
@@ -32,9 +24,27 @@ namespace Lmdb
 
 		Transaction& operator=(Transaction&& other) noexcept
 		{
+			if (this == &other) [[unlikely]]
+			{
+				return *this;
+			}
+
+			if (mMdbTransaction != nullptr)
+			{
+				abortTransactionUnchecked();
+			}
+
 			mMdbTransaction = other.mMdbTransaction;
 			other.mMdbTransaction = nullptr;
 			return *this;
+		}
+
+		virtual ~Transaction() noexcept
+		{
+			if (mMdbTransaction != nullptr)
+			{
+				abortTransactionUnchecked();
+			}
 		}
 
 		[[nodiscard]] bool isValid() const noexcept { return mMdbTransaction != nullptr; }

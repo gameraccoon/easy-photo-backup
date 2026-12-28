@@ -31,9 +31,32 @@ namespace Lmdb
 
 	Environment& Environment::operator=(Environment&& other) noexcept
 	{
+		if (this != &other)
+		{
+			return *this;
+		}
+
 		mMdbEnvironment = other.mMdbEnvironment;
 		other.mMdbEnvironment = nullptr;
 		return *this;
+	}
+
+	Result<int> Environment::checkForStaleReaders() noexcept
+	{
+		if (mMdbEnvironment == nullptr)
+		{
+			reportDebugError("Tried to perform stale reader check on non-initialized LMDB environment");
+			return ReturnCode::LogicalError;
+		}
+
+		int result = 0;
+		const int returnCode = mdb_reader_check(mMdbEnvironment, &result);
+		if (returnCode != 0)
+		{
+			reportDebugError("Could not perform stale reader check on LMDB environment: '{}'", mdb_strerror(returnCode));
+			return parseReturnCode(returnCode);
+		}
+		return result;
 	}
 
 	static ReturnCode openEnvironmentGeneric(const std::filesystem::path& path, size_t maxNamedDatabases, bool isReadOnly, MDB_env*& mdbEnvironment)
@@ -166,6 +189,25 @@ namespace Lmdb
 
 	ReadWriteEnvironment::~ReadWriteEnvironment() noexcept
 	{
+		closeEnvironment();
+	}
+
+	ReadWriteEnvironment& ReadWriteEnvironment::operator=(ReadWriteEnvironment&& other) noexcept
+	{
+		if (this != &other)
+		{
+			return *this;
+		}
+
+		closeEnvironment();
+
+		mMdbEnvironment = other.mMdbEnvironment;
+		other.mMdbEnvironment = nullptr;
+		return *this;
+	}
+
+	void ReadWriteEnvironment::closeEnvironment() noexcept
+	{
 		if (mMdbEnvironment != nullptr)
 		{
 			const int returnCode = mdb_env_sync(mMdbEnvironment, 1);
@@ -179,23 +221,5 @@ namespace Lmdb
 	ReadWriteEnvironment::ReadWriteEnvironment(MDB_env* mdbEnvironment) noexcept
 		: Environment(mdbEnvironment)
 	{
-	}
-
-	Result<int> Environment::checkForStaleReaders() noexcept
-	{
-		if (mMdbEnvironment == nullptr)
-		{
-			reportDebugError("Tried to perform stale reader check on non-initialized LMDB environment");
-			return ReturnCode::LogicalError;
-		}
-
-		int result = 0;
-		const int returnCode = mdb_reader_check(mMdbEnvironment, &result);
-		if (returnCode != 0)
-		{
-			reportDebugError("Could not perform stale reader check on LMDB environment: '{}'", mdb_strerror(returnCode));
-			return parseReturnCode(returnCode);
-		}
-		return result;
 	}
 } // namespace Lmdb
