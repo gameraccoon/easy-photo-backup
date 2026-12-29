@@ -30,6 +30,7 @@ namespace Lmdb
 
 	protected:
 		Environment(MDB_env* mdbEnvironment) noexcept;
+		virtual void closeEnvironment() noexcept;
 		// hack to ensure Environment can't be instantiated by itself
 		virtual void makeMeAbstract() const noexcept = 0;
 
@@ -56,7 +57,7 @@ namespace Lmdb
 		ReadWriteEnvironment(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment& operator=(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment(ReadWriteEnvironment&&) noexcept = default;
-		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) noexcept;
+		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) = default;
 
 		[[nodiscard]] static Result<ReadWriteEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, const StorageUpdater& updater) noexcept;
 
@@ -64,7 +65,7 @@ namespace Lmdb
 		void makeMeAbstract() const noexcept override {}
 
 	private:
-		void prepareCloseEnvironment() noexcept;
+		void closeEnvironment() noexcept override;
 		ReadWriteEnvironment(MDB_env* mdbEnvironment) noexcept;
 	};
 } // namespace Lmdb

@@ -23,10 +23,8 @@ namespace Lmdb
 
 	Environment::~Environment() noexcept
 	{
-		if (mMdbEnvironment != nullptr)
-		{
-			mdb_env_close(mMdbEnvironment);
-		}
+		// explicit non-virtual call, since we are in the destructor
+		Environment::closeEnvironment();
 	}
 
 	Environment& Environment::operator=(Environment&& other) noexcept
@@ -35,6 +33,8 @@ namespace Lmdb
 		{
 			return *this;
 		}
+
+		closeEnvironment();
 
 		mMdbEnvironment = other.mMdbEnvironment;
 		other.mMdbEnvironment = nullptr;
@@ -57,6 +57,14 @@ namespace Lmdb
 			return parseReturnCode(returnCode);
 		}
 		return result;
+	}
+
+	void Environment::closeEnvironment() noexcept
+	{
+		if (mMdbEnvironment != nullptr)
+		{
+			mdb_env_close(mMdbEnvironment);
+		}
 	}
 
 	static ReturnCode openEnvironmentGeneric(const std::filesystem::path& path, size_t maxNamedDatabases, bool isReadOnly, MDB_env*& mdbEnvironment)
@@ -197,24 +205,11 @@ namespace Lmdb
 
 	ReadWriteEnvironment::~ReadWriteEnvironment() noexcept
 	{
-		prepareCloseEnvironment();
+		// explicit non-virtual call, since we are in the destructor
+		ReadWriteEnvironment::closeEnvironment();
 	}
 
-	ReadWriteEnvironment& ReadWriteEnvironment::operator=(ReadWriteEnvironment&& other) noexcept
-	{
-		if (this != &other)
-		{
-			return *this;
-		}
-
-		prepareCloseEnvironment();
-
-		mMdbEnvironment = other.mMdbEnvironment;
-		other.mMdbEnvironment = nullptr;
-		return *this;
-	}
-
-	void ReadWriteEnvironment::prepareCloseEnvironment() noexcept
+	void ReadWriteEnvironment::closeEnvironment() noexcept
 	{
 		if (mMdbEnvironment != nullptr)
 		{
@@ -223,6 +218,9 @@ namespace Lmdb
 			{
 				reportDebugError("Could not flush LMDB environment before closing: '{}'", mdb_strerror(returnCode));
 			}
+
+			mdb_env_close(mMdbEnvironment);
+			mMdbEnvironment = nullptr;
 		}
 	}
 
