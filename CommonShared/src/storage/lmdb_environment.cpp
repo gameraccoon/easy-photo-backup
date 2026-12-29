@@ -92,19 +92,22 @@ namespace Lmdb
 			return parseReturnCode(returnCode);
 		}
 
-		try
+		if (!isReadOnly)
 		{
-			std::filesystem::create_directory(path);
-		}
-		catch (const std::exception& e)
-		{
-			reportDebugError("Could not create LMDB environment directory '{}': '{}'", path.string(), e.what());
-			return ReturnCode::CanNotCreateDirectory;
-		}
-		catch (...)
-		{
-			reportDebugError("Could not create LMDB environment directory '{}'", path.string());
-			return ReturnCode::CanNotCreateDirectory;
+			try
+			{
+				std::filesystem::create_directory(path);
+			}
+			catch (const std::exception& e)
+			{
+				reportDebugError("Could not create LMDB environment directory '{}': '{}'", path.string(), e.what());
+				return ReturnCode::CanNotCreateDirectory;
+			}
+			catch (...)
+			{
+				reportDebugError("Could not create LMDB environment directory '{}'", path.string());
+				return ReturnCode::CanNotCreateDirectory;
+			}
 		}
 
 		unsigned int envOpenFlags = isReadOnly ? MDB_RDONLY : 0;
