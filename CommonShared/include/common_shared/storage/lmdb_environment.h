@@ -64,7 +64,7 @@ namespace Lmdb
 		void makeMeAbstract() const noexcept override {}
 
 	private:
-		void closeEnvironment() noexcept;
+		void prepareCloseEnvironment() noexcept;
 		ReadWriteEnvironment(MDB_env* mdbEnvironment) noexcept;
 	};
 } // namespace Lmdb

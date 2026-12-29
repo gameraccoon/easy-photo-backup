@@ -82,6 +82,7 @@ namespace Lmdb
 		if (returnCode != 0)
 		{
 			reportDebugError("Could not size LMDB environment: '{}'", mdb_strerror(returnCode));
+			mdb_env_close(mdbEnvironment);
 			return parseReturnCode(returnCode);
 		}
 
@@ -89,6 +90,7 @@ namespace Lmdb
 		if (returnCode != 0)
 		{
 			reportDebugError("Could not set max number ({}) of named databases in LMDB environment: '{}'", maxNamedDatabases, mdb_strerror(returnCode));
+			mdb_env_close(mdbEnvironment);
 			return parseReturnCode(returnCode);
 		}
 
@@ -101,11 +103,13 @@ namespace Lmdb
 			catch (const std::exception& e)
 			{
 				reportDebugError("Could not create LMDB environment directory '{}': '{}'", path.string(), e.what());
+				mdb_env_close(mdbEnvironment);
 				return ReturnCode::CanNotCreateDirectory;
 			}
 			catch (...)
 			{
 				reportDebugError("Could not create LMDB environment directory '{}'", path.string());
+				mdb_env_close(mdbEnvironment);
 				return ReturnCode::CanNotCreateDirectory;
 			}
 		}
@@ -121,6 +125,7 @@ namespace Lmdb
 		if (returnCode != 0)
 		{
 			reportDebugError("Could not open LMDB environment: '{}'", mdb_strerror(returnCode));
+			mdb_env_close(mdbEnvironment);
 			return parseReturnCode(returnCode);
 		}
 
@@ -192,7 +197,7 @@ namespace Lmdb
 
 	ReadWriteEnvironment::~ReadWriteEnvironment() noexcept
 	{
-		closeEnvironment();
+		prepareCloseEnvironment();
 	}
 
 	ReadWriteEnvironment& ReadWriteEnvironment::operator=(ReadWriteEnvironment&& other) noexcept
@@ -202,14 +207,14 @@ namespace Lmdb
 			return *this;
 		}
 
-		closeEnvironment();
+		prepareCloseEnvironment();
 
 		mMdbEnvironment = other.mMdbEnvironment;
 		other.mMdbEnvironment = nullptr;
 		return *this;
 	}
 
-	void ReadWriteEnvironment::closeEnvironment() noexcept
+	void ReadWriteEnvironment::prepareCloseEnvironment() noexcept
 	{
 		if (mMdbEnvironment != nullptr)
 		{
