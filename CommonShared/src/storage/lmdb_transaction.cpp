@@ -20,6 +20,7 @@ namespace Lmdb
 	void Transaction::abortTransactionUnchecked() noexcept
 	{
 		mdb_txn_abort(mMdbTransaction);
+		mMdbTransaction = nullptr;
 	}
 
 	ReadWriteTransaction::ReadWriteTransaction(MDB_txn* mdbTransaction) noexcept

@@ -32,24 +32,29 @@ std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::f
 	Lmdb::StorageUpdater updater = ServerStorageVersioning::createServerConfigStorageUpdater();
 
 	std::filesystem::path dbPath = storageRootPath / ServerStorageInternal::ServerConfigStorageEnviromentName;
-	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
 
-	if (envResult.isError())
-	{
-		switch (envResult.getError())
+	Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = [&updater, &dbPath]() {
+		Lmdb::Result<Lmdb::ReadWriteEnvironment> envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
+
+		if (envResult.isError())
 		{
-		case Lmdb::ReturnCode::Corrupted:
-		case Lmdb::ReturnCode::InvalidFile:
-		case Lmdb::ReturnCode::Panic:
-		case Lmdb::ReturnCode::Problem:
-			// on fatal problems just recreate the DB
-			std::filesystem::remove_all(dbPath);
-			envResult = Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
-			break;
-		default:
-			break;
+			switch (envResult.getError())
+			{
+			case Lmdb::ReturnCode::Corrupted:
+			case Lmdb::ReturnCode::InvalidFile:
+			case Lmdb::ReturnCode::Panic:
+			case Lmdb::ReturnCode::Problem:
+				// on fatal problems just recreate the DB
+				std::filesystem::remove_all(dbPath);
+				return Lmdb::ReadWriteEnvironment::open(dbPath, maxNamedDatabases, updater);
+				break;
+			default:
+				break;
+			}
 		}
-	}
+
+		return envResult;
+	}();
 
 	// ToDo: on non-fatal problems wait and try again
 

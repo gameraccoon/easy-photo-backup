@@ -14,29 +14,13 @@ namespace Lmdb
 	public:
 		Transaction(const Transaction&) = delete;
 		Transaction& operator=(const Transaction&) = delete;
+		Transaction& operator=(Transaction&& other) noexcept = delete;
 
 		// inlining these, since they are called a lot
 		Transaction(Transaction&& other) noexcept
 			: Transaction(other.mMdbTransaction)
 		{
 			other.mMdbTransaction = nullptr;
-		}
-
-		Transaction& operator=(Transaction&& other) noexcept
-		{
-			if (this == &other) [[unlikely]]
-			{
-				return *this;
-			}
-
-			if (mMdbTransaction != nullptr)
-			{
-				abortTransactionUnchecked();
-			}
-
-			mMdbTransaction = other.mMdbTransaction;
-			other.mMdbTransaction = nullptr;
-			return *this;
 		}
 
 		virtual ~Transaction() noexcept

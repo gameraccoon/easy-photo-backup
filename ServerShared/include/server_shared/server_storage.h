@@ -42,7 +42,6 @@ public:
 
 public:
 	ServerConfigStorage(ServerConfigStorage&&) noexcept = default;
-	ServerConfigStorage& operator=(ServerConfigStorage&&) noexcept = default;
 
 	[[nodiscard]] static std::optional<ServerConfigStorage> openStorage(const std::filesystem::path& storageRootPath) noexcept;
 

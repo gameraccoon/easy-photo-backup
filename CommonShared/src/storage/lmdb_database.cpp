@@ -101,19 +101,6 @@ namespace Lmdb
 		other.mMdbTransaction = nullptr;
 	}
 
-	Database& Database::operator=(Database&& other) noexcept
-	{
-		if (this == &other)
-		{
-			return *this;
-		}
-
-		mMdbTransaction = other.mMdbTransaction;
-		mDbHandler = other.mDbHandler;
-		other.mMdbTransaction = nullptr;
-		return *this;
-	}
-
 	ReadWriteDatabase::ReadWriteDatabase(MDB_dbi handler, MDB_txn* mdbTransaction) noexcept
 		: Database(handler, mdbTransaction)
 	{

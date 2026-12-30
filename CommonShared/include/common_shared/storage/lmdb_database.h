@@ -23,7 +23,7 @@ namespace Lmdb
 		Database(const Database&) = delete;
 		Database& operator=(const Database&) = delete;
 		Database(Database&&) noexcept;
-		Database& operator=(Database&&) noexcept;
+		Database& operator=(Database&&) noexcept = delete;
 
 		[[nodiscard]] ReturnCode get(KeyView key, std::span<std::byte> outBuffer, size_t& readBytes) noexcept;
 		[[nodiscard]] ReturnCode getDynamic(KeyView key, std::vector<std::byte>& outValue) noexcept;

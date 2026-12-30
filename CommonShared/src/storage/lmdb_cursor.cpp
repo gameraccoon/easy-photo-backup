@@ -29,18 +29,6 @@ namespace Lmdb
 		other.mMdbCursor = nullptr;
 	}
 
-	Cursor& Cursor::operator=(Cursor&& other) noexcept
-	{
-		if (this != &other)
-		{
-			return *this;
-		}
-
-		mMdbCursor = other.mMdbCursor;
-		other.mMdbCursor = nullptr;
-		return *this;
-	}
-
 	ReturnCode Cursor::first() noexcept
 	{
 		MDB_val mdbKey{};

@@ -52,7 +52,6 @@ public:
 
 public:
 	ClientConfigStorage(ClientConfigStorage&&) noexcept = default;
-	ClientConfigStorage& operator=(ClientConfigStorage&&) noexcept = default;
 
 	[[nodiscard]] static std::optional<ClientConfigStorage> openStorage(const std::filesystem::path& storageRootPath) noexcept;
 
@@ -102,7 +101,6 @@ public:
 
 public:
 	ClientSentFilesStorage(ClientSentFilesStorage&&) noexcept = default;
-	ClientSentFilesStorage& operator=(ClientSentFilesStorage&&) noexcept = default;
 
 	[[nodiscard]] static std::optional<ClientSentFilesStorage> openStorage(const std::filesystem::path& storageRootPath) noexcept;
 

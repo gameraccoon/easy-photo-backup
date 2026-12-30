@@ -26,7 +26,7 @@ protected:
 	static constexpr std::array<std::byte, 1> VERSION_KEY = { std::byte(0x00) };
 	static constexpr std::array<std::byte, 1> TEST_KEY = { std::byte(0x42) };
 
-	std::optional<Lmdb::ReadWriteEnvironment> environment;
+	std::unique_ptr<Lmdb::ReadWriteEnvironment> environment;
 
 	void SetUp() override
 	{
@@ -46,7 +46,7 @@ protected:
 
 		EXPECT_EQ(Lmdb::ReturnCode::Success, Lmdb::commitTransactionNoCursors(std::move(*transaction)));
 
-		environment = env.consumeResult();
+		environment = std::make_unique<Lmdb::ReadWriteEnvironment>(env.consumeResult());
 	}
 
 	void TearDown() override

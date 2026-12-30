@@ -27,20 +27,6 @@ namespace Lmdb
 		Environment::closeEnvironment();
 	}
 
-	Environment& Environment::operator=(Environment&& other) noexcept
-	{
-		if (this != &other)
-		{
-			return *this;
-		}
-
-		closeEnvironment();
-
-		mMdbEnvironment = other.mMdbEnvironment;
-		other.mMdbEnvironment = nullptr;
-		return *this;
-	}
-
 	Result<int> Environment::checkForStaleReaders() noexcept
 	{
 		if (mMdbEnvironment == nullptr)

@@ -21,7 +21,7 @@ namespace Lmdb
 		Environment(const Environment&) = delete;
 		Environment& operator=(const Environment&) = delete;
 		Environment(Environment&&) noexcept;
-		Environment& operator=(Environment&&) noexcept;
+		Environment& operator=(Environment&&) noexcept = delete;
 
 		[[nodiscard]] Result<int> checkForStaleReaders() noexcept;
 
@@ -57,7 +57,7 @@ namespace Lmdb
 		ReadWriteEnvironment(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment& operator=(const ReadWriteEnvironment&) = delete;
 		ReadWriteEnvironment(ReadWriteEnvironment&&) noexcept = default;
-		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) = default;
+		ReadWriteEnvironment& operator=(ReadWriteEnvironment&&) = delete;
 
 		[[nodiscard]] static Result<ReadWriteEnvironment> open(const std::filesystem::path& path, size_t maxNamedDatabases, const StorageUpdater& updater) noexcept;
 

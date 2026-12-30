@@ -23,7 +23,7 @@ namespace Lmdb
 		Cursor(const Cursor&) = delete;
 		Cursor& operator=(const Cursor&) = delete;
 		Cursor(Cursor&&) noexcept;
-		Cursor& operator=(Cursor&&) noexcept;
+		Cursor& operator=(Cursor&&) noexcept = delete;
 
 		[[nodiscard]] ReturnCode first() noexcept;
 		[[nodiscard]] ReturnCode last() noexcept;
