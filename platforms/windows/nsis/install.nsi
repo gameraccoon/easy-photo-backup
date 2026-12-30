@@ -1,8 +1,8 @@
 ; EasyPhotoBackupServer Installer Script
 
 !define APP_NAME "EasyPhotoBackupServer"
-!define SERVICE_EXEC_NAME "EasyPhotoBackupServerService.exe"
-!define CLI_EXEC_NAME "EasyPhotoBackupServerCli.exe"
+!define SERVICE_EXEC_NAME "EasyPhotoBackupService.exe"
+!define CLI_EXEC_NAME "EasyPhotoBackupCli.exe"
 !define CLI_SHORTCUT_NAME "EasyPhotoBackup Cli"
 
 ; TODO: ask user for a directory path
@@ -43,8 +43,8 @@ Section "Core Components" sec_core
     Sleep 1000 ; short pause to ensure file handles are fully released
 
   ; copy the executables
-  File /oname=${SERVICE_EXEC_NAME} "..\..\..\build\Release\ServerService.exe"
-  File /oname=${CLI_EXEC_NAME} "..\..\..\build\Release\ServerCli.exe"
+  File /oname=${SERVICE_EXEC_NAME} "..\..\..\build\Release\easy-photo-backup-service.exe"
+  File /oname=${CLI_EXEC_NAME} "..\..\..\build\Release\easy-photo-backup-server-cli.exe"
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 

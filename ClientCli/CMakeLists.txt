@@ -9,6 +9,8 @@ set(CLIENT_CLI_SRC_DIR ${CLIENT_CLI_ROOT}/src)
 
 add_executable(ClientCli)
 
+set_target_properties(ClientCli PROPERTIES OUTPUT_NAME "${APP_NAME_PREFIX}-client-cli")
+
 if(MSVC)
 	target_compile_options(ClientCli PRIVATE /W4 /WX)
 else()

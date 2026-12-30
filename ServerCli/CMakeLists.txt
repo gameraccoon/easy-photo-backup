@@ -9,6 +9,8 @@ set(SERVER_CLI_SRC_DIR ${SERVER_CLI_ROOT}/src)
 
 add_executable(ServerCli)
 
+set_target_properties(ServerCli PROPERTIES OUTPUT_NAME "${APP_NAME_PREFIX}-server-cli")
+
 if(MSVC)
 	target_compile_options(ServerCli PRIVATE /W4 /WX)
 else()

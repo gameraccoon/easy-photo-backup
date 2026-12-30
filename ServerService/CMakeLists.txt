@@ -9,6 +9,8 @@ set(SERVER_SERVICE_SRC_DIR ${SERVER_SERVICE_ROOT}/src)
 
 add_executable(ServerService)
 
+set_target_properties(ServerService PROPERTIES OUTPUT_NAME "${APP_NAME_PREFIX}-service")
+
 if(MSVC)
 	target_compile_options(ServerService PRIVATE /W4 /WX)
 else()

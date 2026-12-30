@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.22.1)
 
 set(CMAKE_CXX_STANDARD 20)
 set(MAIN_ROOT ${CMAKE_CURRENT_LIST_DIR})
+set(APP_NAME_PREFIX "easy-photo-backup")
 
 project(EasyPhotoBackup C CXX)
 
