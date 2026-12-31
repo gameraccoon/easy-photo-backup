@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <cstdint>
+#include <optional>
+
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
 
 class ServerConfigStorage;
@@ -10,5 +13,5 @@ class ServerConfigStorage;
 namespace ServerShared
 {
 	[[nodiscard]] HiddenNsdServer::InitHashesAndTagsFn makeNsdClientHashesInit(ServerConfigStorage& configStorage);
-	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage);
+	[[nodiscard]] HiddenNsdServer::UpdateHashesFn makeNsdClientHashesUpdater(ServerConfigStorage& configStorage, std::optional<uint32_t>& lastReadVersion);
 } // namespace ServerShared

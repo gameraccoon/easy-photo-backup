@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <thread>
 
 #include "server_service/arguments_parser.h"
@@ -118,7 +120,8 @@ namespace ServiceLogic
 		const uint16_t serverPort = portFuture.get();
 
 		const auto initClientHashesAndTagsForNsdFn = ServerShared::makeNsdClientHashesInit(*configStorage);
-		const auto updateClientHashesForNsdFn = ServerShared::makeNsdClientHashesUpdater(*configStorage);
+		std::optional<uint32_t> lastReadBindingVersion;
+		const auto updateClientHashesForNsdFn = ServerShared::makeNsdClientHashesUpdater(*configStorage, lastReadBindingVersion);
 
 		const auto onNsdTagConsumedFn = [&configStorage](const Cryptography::IdentificationTagMap::TagPayload& tagMap) {
 			configStorage->consumeIdentificationKeyIndexesInPeriod(tagMap.clientIndex, ServerConfigStorage::IdentificationTagType::Nsd, tagMap.periodIndex, tagMap.keyIndexInPeriod);

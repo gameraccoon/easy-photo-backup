@@ -166,6 +166,83 @@ TEST_F(EncryptedRequestIdentificationTagsTest, Update_ClientRemoved_TagsRemovedI
 	EXPECT_FALSE(tags.tagMap().consumeTag(makeTag(removedHash, 1000, 1)).has_value());
 }
 
+TEST_F(EncryptedRequestIdentificationTagsTest, Update_RepeatedCallsWithNoBindingChange_KeepStateAndPickUpLaterAdd)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ASSERT_TRUE(addClient(*storage).has_value());
+
+	constexpr int32_t currentPeriod = 1000;
+	ServerShared::EncryptedRequestIdentificationTags tags(*storage, TagsPerPeriod, [] {
+		return currentPeriod;
+	});
+	tags.resetFromStorage();
+	ASSERT_EQ(tags.clientHashes().size(), size_t{ 1 });
+	ASSERT_EQ(tags.clientIndices().size(), size_t{ 1 });
+
+	// repeated updates without any binding changes keep the state intact
+	tags.update();
+	tags.update();
+
+	ASSERT_EQ(tags.clientHashes().size(), size_t{ 1 });
+	ASSERT_EQ(tags.clientIndices().size(), size_t{ 1 });
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> payload = tags.tagMap().consumeTag(makeTag(tags.clientHashes()[0], currentPeriod, 0));
+	ASSERT_TRUE(payload.has_value());
+	EXPECT_EQ(payload->clientIndex, 0u);
+	EXPECT_EQ(payload->periodIndex, static_cast<uint32_t>(currentPeriod));
+
+	const std::optional<ServerConfigStorage::ConnectionIdx> newIdx = addClient(*storage);
+	ASSERT_TRUE(newIdx.has_value());
+
+	tags.update();
+
+	ASSERT_EQ(tags.clientHashes().size(), size_t{ 2 });
+	ASSERT_EQ(tags.clientIndices().size(), size_t{ 2 });
+	EXPECT_EQ(tags.clientIndices()[1], *newIdx);
+
+	const std::optional<Cryptography::IdentificationTagMap::TagPayload> newPayload = tags.tagMap().consumeTag(makeTag(tags.clientHashes()[1], currentPeriod, 0));
+	ASSERT_TRUE(newPayload.has_value());
+	EXPECT_EQ(newPayload->clientIndex, 1u);
+	EXPECT_EQ(newPayload->periodIndex, static_cast<uint32_t>(currentPeriod));
+}
+
+TEST_F(EncryptedRequestIdentificationTagsTest, Update_RepeatedCallBeforePeriodAdvance_PreservesPendingRemovals)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	const std::optional<ServerConfigStorage::ConnectionIdx> firstIdx = addClient(*storage);
+	const std::optional<ServerConfigStorage::ConnectionIdx> removedIdx = addClient(*storage);
+	ASSERT_TRUE(firstIdx.has_value());
+	ASSERT_TRUE(removedIdx.has_value());
+
+	int32_t currentPeriod = 1000;
+	ServerShared::EncryptedRequestIdentificationTags tags(*storage, TagsPerPeriod, [&currentPeriod] {
+		return currentPeriod;
+	});
+	tags.resetFromStorage();
+	ASSERT_EQ(tags.clientHashes().size(), size_t{ 2 });
+
+	const Cryptography::HashResult removedHash = tags.clientHashes()[1].clone();
+
+	ASSERT_TRUE(storage->removeConfirmedClientBinding(*removedIdx));
+
+	tags.update();
+	tags.update();
+
+	++currentPeriod;
+	tags.update();
+
+	EXPECT_EQ(tags.currentTagPeriod(), 1001);
+	ASSERT_EQ(tags.clientHashes().size(), size_t{ 1 });
+	ASSERT_EQ(tags.clientIndices().size(), size_t{ 1 });
+	EXPECT_EQ(tags.clientIndices()[0], *firstIdx);
+
+	EXPECT_FALSE(tags.tagMap().consumeTag(makeTag(removedHash, 1001, 0)).has_value());
+}
+
 TEST_F(EncryptedRequestIdentificationTagsTest, Update_ClockMovesBackwards_KeepsLastPeriod)
 {
 	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);

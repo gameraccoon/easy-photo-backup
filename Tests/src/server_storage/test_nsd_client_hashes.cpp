@@ -2,7 +2,9 @@
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <array>
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 
 #include "tests/helper_utils.h"
 #include <gtest/gtest.h>
@@ -53,7 +55,8 @@ TEST_F(NsdClientHashesTest, Updater_ClientAddedAfterInitialLoad_ReportsNewClient
 	const std::optional<ServerConfigStorage::ConnectionIdx> firstIdx = storage->addConfirmedClientBinding(std::move(firstBinding));
 	ASSERT_TRUE(firstIdx.has_value());
 
-	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage);
+	std::optional<uint32_t> lastReadBindingVersion;
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
 
 	HiddenNsdServer::ClientHashes clientHashes;
 	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
@@ -98,7 +101,8 @@ TEST_F(NsdClientHashesTest, Updater_ClientRemoved_ReportsIndexToRemove)
 	ASSERT_TRUE(firstIdx.has_value());
 	ASSERT_TRUE(secondIdx.has_value());
 
-	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage);
+	std::optional<uint32_t> lastReadBindingVersion;
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
 
 	HiddenNsdServer::ClientHashes clientHashes;
 	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
@@ -120,6 +124,45 @@ TEST_F(NsdClientHashesTest, Updater_ClientRemoved_ReportsIndexToRemove)
 	ASSERT_EQ(encryptionKeys.size(), size_t{ 2 });
 	ASSERT_EQ(clientsToRemove.size(), size_t{ 1 });
 	EXPECT_EQ(clientsToRemove[0], size_t{ 0 });
+}
+
+TEST_F(NsdClientHashesTest, Updater_SecondCallWithMatchingVersion_SkipsScanAndUpdatesCache)
+{
+	std::optional<ServerConfigStorage> storage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(storage.has_value());
+
+	ServerConfigStorage::ClientBinding binding = makeBinding();
+	binding.clientName = "c1";
+	const std::optional<ServerConfigStorage::ConnectionIdx> firstIdx = storage->addConfirmedClientBinding(std::move(binding));
+	ASSERT_TRUE(firstIdx.has_value());
+
+	std::optional<uint32_t> lastReadBindingVersion;
+	const HiddenNsdServer::UpdateHashesFn updater = ServerShared::makeNsdClientHashesUpdater(*storage, lastReadBindingVersion);
+
+	HiddenNsdServer::ClientHashes clientHashes;
+	HiddenNsdServer::ClientEncryptionKeys encryptionKeys;
+	HiddenNsdServer::ClientHashIds clientIndices;
+	std::vector<size_t> clientsToRemove;
+	size_t numAddedClients = 0;
+
+	updater(clientHashes, encryptionKeys, clientIndices, numAddedClients, clientsToRemove);
+	EXPECT_EQ(numAddedClients, size_t{ 1 });
+	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
+	EXPECT_EQ(clientIndices[0], *firstIdx);
+	EXPECT_TRUE(clientsToRemove.empty());
+
+	ASSERT_TRUE(lastReadBindingVersion.has_value());
+
+	const std::optional<uint32_t> lastKnownVersion = lastReadBindingVersion;
+	numAddedClients = 0;
+	clientsToRemove.clear();
+
+	updater(clientHashes, encryptionKeys, clientIndices, numAddedClients, clientsToRemove);
+	EXPECT_EQ(numAddedClients, size_t{ 0 });
+	EXPECT_TRUE(clientsToRemove.empty());
+	ASSERT_EQ(clientHashes.size(), size_t{ 1 });
+	EXPECT_EQ(clientIndices[0], *firstIdx);
+	EXPECT_EQ(lastReadBindingVersion, lastKnownVersion);
 }
 
 TEST_F(NsdClientHashesTest, Init_ClientWithConsumedTags_SkipsAlreadyConsumedTags)

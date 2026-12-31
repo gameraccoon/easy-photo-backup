@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 #include "common_shared/cryptography/types/hash_types.h"
@@ -44,6 +45,7 @@ namespace ServerShared
 		std::vector<Cryptography::HashResult> mClientHashes;
 		std::vector<uint32_t> mClientIndices;
 		std::vector<size_t> mClientsToRemove;
+		std::optional<uint32_t> mLastReadBindingVersion;
 		Cryptography::IdentificationTagMap mTags;
 		std::mutex mTagsMutex;
 	};

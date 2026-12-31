@@ -4,7 +4,9 @@
 #include "server_shared/server_storage.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 #include "common_shared/cryptography/utils/random.h"
@@ -22,7 +24,89 @@ namespace ServerStorageInternal
 	static constexpr std::zstring_view ConfirmedDatabaseName = "confirmed";
 	static constexpr std::zstring_view ConfigDatabaseName = "config";
 	static constexpr std::zstring_view IdentificationTagIndicesDatabaseName = "tagIndices";
+	static constexpr std::zstring_view ClientBindingVersionDatabaseName = "clientBindingVersion";
+	static constexpr std::array<std::byte, 1> ClientBindingVersionKey = { std::byte(0x00) };
 	static constexpr std::string_view ServerIdKey = "server_id";
+
+	[[nodiscard]] static bool incrementClientBindingVersion(Lmdb::ReadWriteTransaction& transaction) noexcept
+	{
+		Lmdb::Result<Lmdb::ReadWriteDatabase> databaseResult = Lmdb::ReadWriteDatabase::open(transaction, ClientBindingVersionDatabaseName);
+		if (databaseResult.isError())
+		{
+			return false;
+		}
+
+		Lmdb::ReadWriteDatabase&& database = databaseResult.consumeResult();
+
+		std::array<std::byte, sizeof(uint32_t)> value;
+		size_t bytesRead = 0;
+		uint32_t currentValue = 0;
+		const Lmdb::ReturnCode returnCode = database.get(ClientBindingVersionKey, value, bytesRead);
+		if (returnCode == Lmdb::ReturnCode::Success)
+		{
+			if (bytesRead != value.size()) [[unlikely]]
+			{
+				reportDebugError("Unexpected client binding version value size {}", bytesRead);
+				return false;
+			}
+
+			currentValue = Serialization::readUint32(value);
+		}
+		else if (returnCode != Lmdb::ReturnCode::NotFound) [[unlikely]]
+		{
+			reportDebugError("Could not read client binding version");
+			return false;
+		}
+
+		// wraps around to 0 on overflow
+		Serialization::writeUint32(value, currentValue + 1);
+		const Lmdb::ReturnCode putReturnCode = database.put(ClientBindingVersionKey, value);
+		if (putReturnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			reportDebugError("Could not write client binding version");
+			return false;
+		}
+
+		return true;
+	}
+
+	static std::optional<uint32_t> readClientBindingVersion(Lmdb::ReadOnlyTransaction& transaction) noexcept
+	{
+		std::optional<uint32_t> readVersion;
+		{
+			Lmdb::Result<Lmdb::ReadOnlyDatabase> versionDbResult = Lmdb::ReadOnlyDatabase::open(transaction, ClientBindingVersionDatabaseName);
+			if (versionDbResult.isError())
+			{
+				if (versionDbResult.getError() != Lmdb::ReturnCode::NotFound) [[unlikely]]
+				{
+					reportDebugError("Could not open the client binding version database");
+				}
+			}
+			else
+			{
+				Lmdb::ReadOnlyDatabase versionDatabase = versionDbResult.consumeResult();
+				std::array<std::byte, sizeof(uint32_t)> value;
+				size_t bytesRead = 0;
+				const Lmdb::ReturnCode returnCode = versionDatabase.get(ClientBindingVersionKey, value, bytesRead);
+				if (returnCode == Lmdb::ReturnCode::Success)
+				{
+					if (bytesRead != value.size()) [[unlikely]]
+					{
+						reportDebugError("Unexpected client binding version value size {}", bytesRead);
+					}
+					else
+					{
+						readVersion = Serialization::readUint32(value);
+					}
+				}
+				else if (returnCode != Lmdb::ReturnCode::NotFound) [[unlikely]]
+				{
+					reportDebugError("Could not read client binding version");
+				}
+			}
+		}
+		return readVersion;
+	}
 } // namespace ServerStorageInternal
 
 std::optional<ServerConfigStorage> ServerConfigStorage::openStorage(const std::filesystem::path& storageRootPath) noexcept
@@ -233,6 +317,11 @@ std::optional<ServerConfigStorage::ConnectionIdx> ServerConfigStorage::addConfir
 		return std::nullopt;
 	}
 
+	if (!ServerStorageInternal::incrementClientBindingVersion(wrapper->transaction)) [[unlikely]]
+	{
+		return std::nullopt;
+	}
+
 	returnCode = wrapper->commitTransaction(std::move(*cursor));
 	if (returnCode != Lmdb::ReturnCode::Success)
 	{
@@ -271,6 +360,11 @@ bool ServerConfigStorage::removeConfirmedClientBinding(const ConnectionIdx conne
 		Serialization::writeUint32(std::span(key).subspan(0, 4), connectionIdx);
 		key[4] = static_cast<std::byte>(ServerConfigStorage::IdentificationTagType::EncryptedRequest);
 		[[maybe_unused]] Lmdb::ReturnCode returnCode2 = identificationTagsDb->deleteKey(key);
+	}
+
+	if (!ServerStorageInternal::incrementClientBindingVersion(*transaction)) [[unlikely]]
+	{
+		return false;
 	}
 
 	const Lmdb::ReturnCode returnCode = Lmdb::commitTransactionNoCursors(std::move(*transaction));
@@ -391,19 +485,40 @@ bool ServerConfigStorage::hasConfirmedClientBinding(const ConnectionIdx connecti
 	return isFound;
 }
 
-void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept
+void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove, std::optional<uint32_t>& inOutLastReadVersion) noexcept
 {
 	assertFatalRelease(inOutHashes.size() == inOutEncryptionKeys.size(), "Logical error: nsd hashes size desynced with encryption keys, this should never happen");
 
 	outNumAdded = 0;
+	const std::optional<uint32_t> lastKnownVersion = inOutLastReadVersion;
+	inOutLastReadVersion = std::nullopt;
 
-	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ServerStorageInternal::ConfirmedDatabaseName);
-	if (wrapper.isError())
+	Lmdb::Result<Lmdb::ReadOnlyTransaction> transactionResult = Lmdb::ReadOnlyTransaction::create(mEnvironment);
+	if (transactionResult.isError())
 	{
 		return;
 	}
+	Lmdb::ReadOnlyTransaction transaction = transactionResult.consumeResult();
 
-	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(wrapper->transaction, wrapper->database);
+	const std::optional<uint32_t> readVersion = ServerStorageInternal::readClientBindingVersion(transaction);
+
+	if (lastKnownVersion.has_value() && readVersion.has_value() && *readVersion == *lastKnownVersion)
+	{
+		// bindings haven't changed since the last scan, nothing to add or remove
+		inOutLastReadVersion = readVersion;
+		return;
+	}
+
+	bool scanCompleted = true;
+
+	Lmdb::Result<Lmdb::ReadOnlyDatabase> databaseResult = Lmdb::ReadOnlyDatabase::open(transaction, ServerStorageInternal::ConfirmedDatabaseName);
+	if (databaseResult.isError())
+	{
+		return;
+	}
+	Lmdb::ReadOnlyDatabase database = databaseResult.consumeResult();
+
+	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(transaction, database);
 	if (cursor.isError())
 	{
 		return;
@@ -437,6 +552,7 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 						inOutHashes.pop_back();
 						inOutEncryptionKeys.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 					if (!deserializer.readFixedData(inOutHashes.back(), "nsdIdentificationHash"))
@@ -444,6 +560,7 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 						inOutHashes.pop_back();
 						inOutEncryptionKeys.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 					if (!deserializer.readFixedData(inOutEncryptionKeys.back(), "nsdEncryptionKey"))
@@ -451,6 +568,7 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 						inOutHashes.pop_back();
 						inOutEncryptionKeys.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 
@@ -480,19 +598,45 @@ void ServerConfigStorage::updateNsdIdentificationHashes(std::vector<Cryptography
 			}
 		}
 	}
+
+	if (scanCompleted)
+	{
+		inOutLastReadVersion = readVersion;
+	}
 }
 
-void ServerConfigStorage::updateEncryptedRequestsIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept
+void ServerConfigStorage::updateEncryptedRequestsIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove, std::optional<uint32_t>& inOutLastReadVersion) noexcept
 {
 	outNumAdded = 0;
+	const std::optional<uint32_t> lastKnownVersion = inOutLastReadVersion;
+	inOutLastReadVersion = std::nullopt;
 
-	Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(mEnvironment, ServerStorageInternal::ConfirmedDatabaseName);
-	if (wrapper.isError())
+	Lmdb::Result<Lmdb::ReadOnlyTransaction> transactionResult = Lmdb::ReadOnlyTransaction::create(mEnvironment);
+	if (transactionResult.isError())
 	{
 		return;
 	}
+	Lmdb::ReadOnlyTransaction transaction = transactionResult.consumeResult();
 
-	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(wrapper->transaction, wrapper->database);
+	const std::optional<uint32_t> readVersion = ServerStorageInternal::readClientBindingVersion(transaction);
+
+	if (lastKnownVersion.has_value() && readVersion.has_value() && *readVersion == *lastKnownVersion)
+	{
+		// bindings haven't changed since the last scan, nothing to add or remove
+		inOutLastReadVersion = readVersion;
+		return;
+	}
+
+	bool scanCompleted = true;
+
+	Lmdb::Result<Lmdb::ReadOnlyDatabase> databaseResult = Lmdb::ReadOnlyDatabase::open(transaction, ServerStorageInternal::ConfirmedDatabaseName);
+	if (databaseResult.isError())
+	{
+		return;
+	}
+	Lmdb::ReadOnlyDatabase database = databaseResult.consumeResult();
+
+	Lmdb::Result<Lmdb::ReadOnlyCursor> cursor = Lmdb::ReadOnlyCursor::open(transaction, database);
 	if (cursor.isError())
 	{
 		return;
@@ -524,24 +668,28 @@ void ServerConfigStorage::updateEncryptedRequestsIdentificationHashes(std::vecto
 					{
 						inOutHashes.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 					if (!deserializer.skipBytes(Cryptography::HASHLEN))
 					{
 						inOutHashes.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 					if (!deserializer.skipBytes(Cryptography::CipherKeySize))
 					{
 						inOutHashes.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 					if (!deserializer.readFixedData(inOutHashes.back(), "encryptedRequestIdentificationHash"))
 					{
 						inOutHashes.pop_back();
 						inOutIds.pop_back();
+						scanCompleted = false;
 						break;
 					}
 
@@ -570,6 +718,11 @@ void ServerConfigStorage::updateEncryptedRequestsIdentificationHashes(std::vecto
 				inOutIdicesToRemove.push_back(i);
 			}
 		}
+	}
+
+	if (scanCompleted)
+	{
+		inOutLastReadVersion = readVersion;
 	}
 }
 
