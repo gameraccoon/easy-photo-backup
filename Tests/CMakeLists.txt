@@ -1,9 +1,9 @@
-# Copyright (C) Pavel Grebnev 2026
+# Copyright (C) Pavel Grebnev 2026, 2027
 # Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 cmake_minimum_required(VERSION 3.22.1)
 
-option(RUN_TESTS_ON_BUILD "Should building also run tests" ON)
+option(RUN_TESTS_ON_BUILD "Should building also run tests" OFF)
 option(RUN_TESTS_WITH_UBSAN "Run tests with UB sanitizer" ON)
 
 include(CTest)
