@@ -1,4 +1,4 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #pragma once
@@ -51,11 +51,34 @@ public:
 	[[nodiscard]] std::vector<ConfirmedClientListItem> getAllConfirmedClients() noexcept;
 	[[nodiscard]] bool hasConfirmedClientBinding(ConnectionIdx connectionIdx) noexcept;
 
-	void updateNsdIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<Cryptography::CipherKey>& inOutEncryptionKeys, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept;
-	void updateEncryptedRequestsIdentificationHashes(std::vector<Cryptography::HashResult>& inOutHashes, std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded, std::vector<size_t>& inOutIdicesToRemove) noexcept;
+	void updateNsdIdentificationHashes(
+		std::vector<Cryptography::HashResult>& inOutHashes,
+		std::vector<Cryptography::CipherKey>& inOutEncryptionKeys,
+		std::vector<ConnectionIdx>& inOutIds, size_t& outNumAdded,
+		std::vector<size_t>& inOutIdicesToRemove,
+		std::optional<uint32_t>& inOutLastReadVersion
+	) noexcept;
 
-	[[nodiscard]] std::optional<std::array<uint32_t, 3>> getFirstIdentificationKeyIndexesInPeriods(ConnectionIdx connectionIdx, ServerConfigStorage::IdentificationTagType tagType, uint32_t currentPeriodIndex) noexcept;
-	void consumeIdentificationKeyIndexesInPeriod(ConnectionIdx connectionIdx, ServerConfigStorage::IdentificationTagType tagType, uint32_t periodIndex, uint32_t lastIndexInPeriodToConsume) noexcept;
+	void updateEncryptedRequestsIdentificationHashes(
+		std::vector<Cryptography::HashResult>& inOutHashes,
+		std::vector<ConnectionIdx>& inOutIds,
+		size_t& outNumAdded,
+		std::vector<size_t>& inOutIdicesToRemove,
+		std::optional<uint32_t>& inOutLastReadVersion
+	) noexcept;
+
+	[[nodiscard]] std::optional<std::array<uint32_t, 3>> getFirstIdentificationKeyIndexesInPeriods(
+		ConnectionIdx connectionIdx,
+		ServerConfigStorage::IdentificationTagType tagType,
+		uint32_t currentPeriodIndex
+	) noexcept;
+
+	void consumeIdentificationKeyIndexesInPeriod(
+		ConnectionIdx connectionIdx,
+		ServerConfigStorage::IdentificationTagType tagType,
+		uint32_t periodIndex,
+		uint32_t lastIndexInPeriodToConsume
+	) noexcept;
 
 	[[nodiscard]] std::optional<std::array<std::byte, 16>> getOrGenerateServerId() noexcept;
 

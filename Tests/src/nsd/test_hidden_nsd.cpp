@@ -1,4 +1,4 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <cstring>
@@ -37,14 +37,14 @@ TEST_F(HiddenNsdTest, NsdServer_StartClient_FindTheServer)
 	fillWithTestRandomBytes(encryptionKey, getSessionRandomSeed() + 1);
 	constexpr uint16_t nsdPort = 1234;
 
-	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap, std::optional<uint32_t>& /*lastReadVersion*/) {
 		clientHashes.push_back(clientHash.clone());
 		encryptionKeys.push_back(encryptionKey.clone());
 		clientIndices.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
 
-	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	auto updateClientHashesFn = [](std::vector<Cryptography::HashResult>& /*clientHashes*/, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/, std::optional<uint32_t>& /*lastReadVersion*/) {
 	};
 
 	std::atomic<int> numTagsConsumed = 0;
@@ -117,14 +117,14 @@ TEST_F(HiddenNsdTest, NsdServer_AddAndRemovePairedClient_ClientIsNotRecognizedAn
 	const int32_t keyRotationPeriod = getRandom<int32_t>(getSessionRandomSeed());
 	mocks.setCurrentKeyRotationPeriod(keyRotationPeriod);
 
-	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap) {
+	auto initHashesAndTagsFn = [&clientHash, &encryptionKey](int32_t currentPeriod, std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, std::vector<uint32_t>& clientIndices, Cryptography::IdentificationTagMap& tagMap, std::optional<uint32_t>& /*lastReadVersion*/) {
 		clientHashes.push_back(clientHash.clone());
 		encryptionKeys.push_back(encryptionKey.clone());
 		clientIndices.push_back(0);
 		tagMap.updateTagMap(clientHashes, 0, currentPeriod);
 	};
 
-	auto updateClientHashesFn = [&timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove) {
+	auto updateClientHashesFn = [&timeToRemove](std::vector<Cryptography::HashResult>& clientHashes, std::vector<Cryptography::CipherKey>& /*encryptionKeys*/, std::vector<uint32_t>& /*clientIndices*/, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove, std::optional<uint32_t>& /*lastReadVersion*/) {
 		if (timeToRemove.load(std::memory_order::relaxed))
 		{
 			outNumAddedClients = 0;

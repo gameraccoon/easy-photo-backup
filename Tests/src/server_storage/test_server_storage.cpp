@@ -1,8 +1,11 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -11,6 +14,9 @@
 #include <gtest/gtest.h>
 
 #include "common_shared/cryptography/utils/random.h"
+#include "common_shared/serialization/number_serialization.h"
+#include "common_shared/storage/lmdb_environment.h"
+#include "common_shared/storage/lmdb_helpers.h"
 
 #include "server_shared/server_storage.h"
 
@@ -18,6 +24,8 @@ class ServerStorageTest : public testing::Test
 {
 protected:
 	static constexpr std::string_view TEST_DATA_PATH = "tests/test_server_storage";
+	static constexpr std::zstring_view DATA_VERSIONS_DB_NAME = "dataVersions";
+	static constexpr std::array<std::byte, 1> CLIENT_BINDINGS_VERSION_KEY = { std::byte(0x00) };
 
 	void SetUp() override
 	{
@@ -45,6 +53,42 @@ protected:
 		Cryptography::fillWithRandomBytes(binding.remoteStaticKey);
 		fillHybridKeypairWithRandomBytes(binding.staticKeys);
 		return binding;
+	}
+
+	static void expectClientBindingsVersion(std::optional<uint32_t> expectedVersion)
+	{
+		const std::filesystem::path dbPath = std::filesystem::path(TEST_DATA_PATH) / "server_config_storage";
+		Lmdb::Result<Lmdb::ReadOnlyEnvironment> envResult = Lmdb::ReadOnlyEnvironment::open(dbPath, 5, 0);
+		ASSERT_TRUE(envResult.isValid());
+
+		Lmdb::ReadOnlyEnvironment environment = envResult.consumeResult();
+
+		Lmdb::Result<Lmdb::ReadOnlySingleDbWrapper> wrapper = Lmdb::openReadOnlySingleDbTransaction(environment, DATA_VERSIONS_DB_NAME);
+		if (wrapper.isError())
+		{
+			ASSERT_TRUE(!expectedVersion.has_value() && wrapper.getError() == Lmdb::ReturnCode::NotFound) << "Data versions DB did not exist while the test expected to have bindings version";
+			return;
+		}
+
+		std::array<std::byte, sizeof(uint32_t)> value;
+		size_t readBytes = 0;
+		const Lmdb::ReturnCode returnCode = wrapper->database.get(CLIENT_BINDINGS_VERSION_KEY, value, readBytes);
+		if (returnCode == Lmdb::ReturnCode::NotFound)
+		{
+			EXPECT_FALSE(expectedVersion.has_value()) << "The bindings version in DB is not set, while the test expected one";
+			return;
+		}
+		if (returnCode != Lmdb::ReturnCode::Success) [[unlikely]]
+		{
+			FAIL() << "Could not read the client binding version";
+		}
+		if (readBytes != value.size()) [[unlikely]]
+		{
+			FAIL() << "Unexpected client binding version value size: " << readBytes;
+		}
+
+		ASSERT_TRUE(expectedVersion.has_value()) << "The test expected no bindings version, but it was set in the DB";
+		EXPECT_EQ(Serialization::readUint32(value), *expectedVersion) << "Unexpected bindings version";
 	}
 };
 
@@ -459,6 +503,8 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
 	ASSERT_TRUE(configStorage.has_value());
 
+	std::optional<uint32_t> readVersion;
+
 	const ServerConfigStorage::ClientBinding binding1 = makeRandomBinding("client one");
 	const ServerConfigStorage::ClientBinding binding2 = makeRandomBinding("client two");
 	const std::optional<ServerConfigStorage::ConnectionIdx> idx1 = configStorage->addConfirmedClientBinding(ServerConfigStorage::ClientBinding{
@@ -495,7 +541,7 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		std::vector<ServerConfigStorage::ConnectionIdx> ids;
 		size_t numAdded = 0;
 		std::vector<size_t> indicesToRemove;
-		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove);
+		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove, readVersion);
 
 		ASSERT_EQ(numAdded, size_t{ 2 });
 		ASSERT_EQ(hashes.size(), size_t{ 2 });
@@ -511,7 +557,7 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		EXPECT_EQ(*hash2, binding2.nsdIdentificationHash);
 
 		// calling it again with the same input should not add the same clients twice
-		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove);
+		configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, indicesToRemove, readVersion);
 		EXPECT_EQ(numAdded, size_t{ 0 });
 		EXPECT_EQ(hashes.size(), size_t{ 2 });
 		EXPECT_EQ(encryptionKeys.size(), size_t{ 2 });
@@ -523,7 +569,8 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		std::vector<ServerConfigStorage::ConnectionIdx> ids;
 		size_t numAdded = 0;
 		std::vector<size_t> indicesToRemove;
-		configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, indicesToRemove);
+		std::optional<uint32_t> encryptedRequestsReadVersion;
+		configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, indicesToRemove, encryptedRequestsReadVersion);
 
 		ASSERT_EQ(numAdded, size_t{ 2 });
 		ASSERT_EQ(hashes.size(), size_t{ 2 });
@@ -536,4 +583,164 @@ TEST_F(ServerStorageTest, Storage_UpdateIdentificationHashes_ReturnsHashesForBot
 		EXPECT_EQ(*hash1, binding1.encryptedRequestIdentificationHash);
 		EXPECT_EQ(*hash2, binding2.encryptedRequestIdentificationHash);
 	}
+}
+
+TEST_F(ServerStorageTest, FreshStorage_ReadClientBindingVersion_DoesNotExistUntilFirstChange)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+	expectClientBindingsVersion(std::nullopt);
+
+	const auto idx = configStorage->addConfirmedClientBinding(makeRandomBinding("asdf"));
+	ASSERT_TRUE(idx.has_value());
+	expectClientBindingsVersion(uint32_t{ 1 });
+	ASSERT_TRUE(configStorage->removeConfirmedClientBinding(*idx));
+
+	expectClientBindingsVersion(uint32_t{ 2 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithBindings_ReopenStorage_ClientBindingVersionPersists)
+{
+	{
+		std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+		ASSERT_TRUE(configStorage.has_value());
+
+		const auto idx = configStorage->addConfirmedClientBinding(makeRandomBinding("one"));
+		ASSERT_TRUE(idx.has_value());
+		configStorage->addConfirmedClientBinding(makeRandomBinding("two"));
+		ASSERT_TRUE(configStorage->removeConfirmedClientBinding(*idx));
+	}
+
+	expectClientBindingsVersion(uint32_t{ 3 });
+
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	expectClientBindingsVersion(uint32_t{ 3 });
+}
+
+TEST_F(ServerStorageTest, DatabaseWithMatchingVersion_CallUpdateNsdIdentificationHashes_SkipsScan)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeRandomBinding("one"));
+	ASSERT_TRUE(idx1.has_value());
+
+	std::vector<Cryptography::HashResult> hashes;
+	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<ServerConfigStorage::ConnectionIdx> ids;
+	std::vector<size_t> toRemove;
+	size_t numAdded = 0;
+	std::optional<uint32_t> readVersion;
+
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_TRUE(readVersion.has_value());
+
+	const std::optional<uint32_t> lastKnownVersion = readVersion;
+	numAdded = 0;
+	toRemove.clear();
+
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 0 });
+	EXPECT_TRUE(toRemove.empty());
+	ASSERT_EQ(hashes.size(), size_t{ 1 });
+	EXPECT_EQ(ids[0], *idx1);
+	EXPECT_EQ(readVersion, lastKnownVersion);
+}
+
+TEST_F(ServerStorageTest, DatabaseWithStaleVersion_CallUpdateNsdIdentificationHashes_ScansAndBumpsReadVersion)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeRandomBinding("one"));
+	ASSERT_TRUE(idx1.has_value());
+
+	std::vector<Cryptography::HashResult> hashes;
+	std::vector<Cryptography::CipherKey> encryptionKeys;
+	std::vector<ServerConfigStorage::ConnectionIdx> ids;
+	std::vector<size_t> toRemove;
+	size_t numAdded = 0;
+	std::optional<uint32_t> readVersion;
+
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_TRUE(readVersion.has_value());
+	const std::optional<uint32_t> staleVersion = readVersion;
+
+	const auto idx2 = configStorage->addConfirmedClientBinding(makeRandomBinding("two"));
+	ASSERT_TRUE(idx2.has_value());
+
+	numAdded = 0;
+	configStorage->updateNsdIdentificationHashes(hashes, encryptionKeys, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_EQ(hashes.size(), size_t{ 2 });
+	EXPECT_EQ(ids[1], *idx2);
+	EXPECT_TRUE(toRemove.empty());
+	ASSERT_TRUE(readVersion.has_value());
+	EXPECT_NE(readVersion, staleVersion);
+}
+
+TEST_F(ServerStorageTest, DatabaseWithMatchingVersion_CallUpdateEncryptedRequestsIdentificationHashes_SkipsScan)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeRandomBinding("one"));
+	ASSERT_TRUE(idx1.has_value());
+
+	std::vector<Cryptography::HashResult> hashes;
+	std::vector<ServerConfigStorage::ConnectionIdx> ids;
+	std::vector<size_t> toRemove;
+	size_t numAdded = 0;
+	std::optional<uint32_t> readVersion;
+
+	configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_TRUE(readVersion.has_value());
+
+	const std::optional<uint32_t> lastKnownVersion = readVersion;
+	numAdded = 0;
+	toRemove.clear();
+
+	configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 0 });
+	EXPECT_TRUE(toRemove.empty());
+	ASSERT_EQ(hashes.size(), size_t{ 1 });
+	EXPECT_EQ(ids[0], *idx1);
+	EXPECT_EQ(readVersion, lastKnownVersion);
+}
+
+TEST_F(ServerStorageTest, DatabaseWithStaleVersion_CallUpdateEncryptedRequestsIdentificationHashes_ScansAndBumpsReadVersion)
+{
+	std::optional<ServerConfigStorage> configStorage = ServerConfigStorage::openStorage(TEST_DATA_PATH);
+	ASSERT_TRUE(configStorage.has_value());
+
+	const auto idx1 = configStorage->addConfirmedClientBinding(makeRandomBinding("one"));
+	ASSERT_TRUE(idx1.has_value());
+
+	std::vector<Cryptography::HashResult> hashes;
+	std::vector<ServerConfigStorage::ConnectionIdx> ids;
+	std::vector<size_t> toRemove;
+	size_t numAdded = 0;
+	std::optional<uint32_t> readVersion;
+
+	configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_TRUE(readVersion.has_value());
+	const std::optional<uint32_t> staleVersion = readVersion;
+
+	const auto idx2 = configStorage->addConfirmedClientBinding(makeRandomBinding("two"));
+	ASSERT_TRUE(idx2.has_value());
+
+	numAdded = 0;
+	configStorage->updateEncryptedRequestsIdentificationHashes(hashes, ids, numAdded, toRemove, readVersion);
+	EXPECT_EQ(numAdded, size_t{ 1 });
+	ASSERT_EQ(hashes.size(), size_t{ 2 });
+	EXPECT_EQ(ids[1], *idx2);
+	EXPECT_TRUE(toRemove.empty());
+	ASSERT_TRUE(readVersion.has_value());
+	EXPECT_NE(readVersion, staleVersion);
 }

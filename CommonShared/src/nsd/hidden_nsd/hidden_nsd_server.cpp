@@ -1,4 +1,4 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include "common_shared/nsd/hidden_nsd/hidden_nsd_server.h"
@@ -91,7 +91,7 @@ namespace HiddenNsdServer
 		return isThrottled;
 	}
 
-	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove) noexcept
+	static void updateClientAndPeriodData(int32_t& lastPeriodIndex, const UpdateHashesFn& updateHashesFn, ClientHashes& clientHashes, std::vector<Cryptography::CipherKey>& encryptionKeys, ClientHashIds& clientIds, TagMap& tagMap, std::vector<size_t>& clientsToRemove, std::optional<uint32_t>& clientBindingsDataVersion) noexcept
 	{
 		// we never move back in time, if the clocks drift back we keep the last used period
 		// periods are also measured in days or at least hours, so 32bit overflow is not
@@ -99,7 +99,7 @@ namespace HiddenNsdServer
 		const int32_t currentPeriodIndex = std::max(NsdInternalUtils::getCurrentTagRotationPeriod(), lastPeriodIndex);
 
 		size_t numAddedClients = 0;
-		updateHashesFn(clientHashes, encryptionKeys, clientIds, numAddedClients, clientsToRemove);
+		updateHashesFn(clientHashes, encryptionKeys, clientIds, numAddedClients, clientsToRemove, clientBindingsDataVersion);
 		Cryptography::IdentificationTagsUtils::processClientModificationRequests(clientHashes, tagMap, lastPeriodIndex, currentPeriodIndex, numAddedClients, clientsToRemove);
 
 		if (currentPeriodIndex > lastPeriodIndex)
@@ -149,11 +149,12 @@ namespace HiddenNsdServer
 
 		int32_t lastPeriodIndex = NsdInternalUtils::getCurrentTagRotationPeriod();
 
+		std::optional<uint32_t> clientBindingsDataVersion;
 		ClientHashes clientHashes;
 		ClientEncryptionKeys encryptionKeys;
 		std::vector<uint32_t> clientIds;
 		TagMap tagMap{ TagsPerPeriod };
-		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientIds, tagMap);
+		initHashesAndTagsFn(lastPeriodIndex, clientHashes, encryptionKeys, clientIds, tagMap, clientBindingsDataVersion);
 		// store these between iterations, and apply at the end of each period
 		std::vector<size_t> clientsToRemove;
 
@@ -192,7 +193,7 @@ namespace HiddenNsdServer
 				continue;
 			}
 
-			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, encryptionKeys, clientIds, tagMap, clientsToRemove);
+			updateClientAndPeriodData(lastPeriodIndex, updateHashesFn, clientHashes, encryptionKeys, clientIds, tagMap, clientsToRemove, clientBindingsDataVersion);
 
 			bool hadMatch = false;
 			for (size_t i = 0; i < static_cast<size_t>(messageLength); i += expectedPacketSize)

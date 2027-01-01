@@ -1,10 +1,11 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #pragma once
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
@@ -19,8 +20,8 @@ namespace HiddenNsdServer
 	using ClientEncryptionKeys = std::vector<Cryptography::CipherKey>;
 	using ClientHashIds = std::vector<uint32_t>;
 
-	using InitHashesAndTagsFn = std::function<void(int32_t lastPeriodIndex, ClientHashes& outClientHashes, ClientEncryptionKeys& outEncryptionKeys, ClientHashIds& outHashesIds, Cryptography::IdentificationTagMap& outTagMap)>;
-	using UpdateHashesFn = std::function<void(ClientHashes& clientHashes, ClientEncryptionKeys& encryptionKeys, ClientHashIds& hashesIds, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove)>;
+	using InitHashesAndTagsFn = std::function<void(int32_t lastPeriodIndex, ClientHashes& outClientHashes, ClientEncryptionKeys& outEncryptionKeys, ClientHashIds& outHashesIds, Cryptography::IdentificationTagMap& outTagMap, std::optional<uint32_t>& outLastReadVersion)>;
+	using UpdateHashesFn = std::function<void(ClientHashes& clientHashes, ClientEncryptionKeys& encryptionKeys, ClientHashIds& hashesIds, size_t& outNumAddedClients, std::vector<size_t>& inOutClientsToRemove, std::optional<uint32_t>& inOutLastReadVersion)>;
 	using OnTagConsumedFn = std::function<void(const Cryptography::IdentificationTagMap::TagPayload&)>;
 
 	struct SetupError

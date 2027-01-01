@@ -1,4 +1,4 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include <atomic>
@@ -105,9 +105,9 @@ TEST_F(NsdServerValidationTest, TooBigExtraData_SetUpHiddenNsdListenServer_Retur
 	const Network::RawSocket socket = mocks.openListenServerSocket("10.101.1.2");
 	const std::vector<std::byte> extraData(65531);
 
-	auto initHashesAndTagsFn = [](int32_t /*lastPeriodIndex*/, HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, Cryptography::IdentificationTagMap& /*tagMap*/) {
+	auto initHashesAndTagsFn = [](int32_t /*lastPeriodIndex*/, HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, Cryptography::IdentificationTagMap& /*tagMap*/, std::optional<uint32_t>& /*lastReadVersion*/) {
 	};
-	auto updateHashesFn = [](HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/) {
+	auto updateHashesFn = [](HiddenNsdServer::ClientHashes& /*clientHashes*/, HiddenNsdServer::ClientEncryptionKeys& /*encryptionKeys*/, HiddenNsdServer::ClientHashIds& /*clientHashIds*/, size_t& /*outNumAddedClients*/, std::vector<size_t>& /*inOutClientsToRemove*/, std::optional<uint32_t>& /*lastReadVersion*/) {
 	};
 	auto onTagConsumedFn = [](const Cryptography::IdentificationTagMap::TagPayload& /*tagPayload*/) {
 	};

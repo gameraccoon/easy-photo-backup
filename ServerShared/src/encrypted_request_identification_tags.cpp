@@ -1,4 +1,4 @@
-// Copyright (C) Pavel Grebnev 2026
+// Copyright (C) Pavel Grebnev 2026, 2027
 // Distributed under the MIT License (license terms are at http://opensource.org/licenses/MIT).
 
 #include "server_shared/encrypted_request_identification_tags.h"
@@ -29,7 +29,8 @@ namespace ServerShared
 
 		size_t numAdded = 0;
 		std::vector<size_t> clientsToRemove;
-		mConfigStorage.updateEncryptedRequestsIdentificationHashes(mClientHashes, mClientIndices, numAdded, clientsToRemove);
+		mLastReadBindingVersion.reset();
+		mConfigStorage.updateEncryptedRequestsIdentificationHashes(mClientHashes, mClientIndices, numAdded, clientsToRemove, mLastReadBindingVersion);
 
 		mCurrentTagPeriodIndex = mCurrentPeriodFn();
 
@@ -58,7 +59,7 @@ namespace ServerShared
 		const int32_t currentPeriodIndex = std::max(mCurrentPeriodFn(), lastPeriodIndex);
 
 		size_t numAddedClients = 0;
-		mConfigStorage.updateEncryptedRequestsIdentificationHashes(mClientHashes, mClientIndices, numAddedClients, mClientsToRemove);
+		mConfigStorage.updateEncryptedRequestsIdentificationHashes(mClientHashes, mClientIndices, numAddedClients, mClientsToRemove, mLastReadBindingVersion);
 
 		std::scoped_lock lock(mTagsMutex);
 		Cryptography::IdentificationTagsUtils::processClientModificationRequests(mClientHashes, mTags, lastPeriodIndex, currentPeriodIndex, numAddedClients, mClientsToRemove);
